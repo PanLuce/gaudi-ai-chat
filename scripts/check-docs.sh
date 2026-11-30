@@ -201,6 +201,31 @@ JS
   pass "docs/nasazeni.html: security fixes install every night; reboot and Docker stay in the monthly update"
 }
 
+# Root may sign in over SSH only until the step "Zabezpeč SSH"; what sshd and sudo then do,
+# scripts/check-ssh-hardening.sh shows by running the step. Here: where the step sits, a way back in when
+# locked out, and no later step that still needs root over SSH.
+check_guide_hardens_ssh() {
+  run_guide_check "docs/nasazeni.html: root can still sign in over SSH" <<'JS'
+let failed = false;
+const report = (message) => { failed = true; console.error(`✗ ${message}`); };
+const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
+const index = at("Zabezpeč SSH");
+if (index < 0) report("no step Zabezpeč SSH");
+else {
+  const step = guide.STEPS[index];
+  const text = JSON.stringify(step);
+  if (index !== at("Založ uživatele gaudi") + 1) report("the step Zabezpeč SSH does not follow Založ uživatele gaudi");
+  if (!/apt-get install -y fail2ban/.test(step.command || "")) report("the step does not install fail2ban");
+  if (!/Hetzner Cloud Console.*Rescue/.test(text)) report("the step has no way back in when locked out (Hetzner Cloud Console → Rescue)");
+  for (const later of guide.STEPS.slice(index + 1)) {
+    if (/gaudi-ai-root/.test(JSON.stringify(later))) report(`the step ${later.title} still signs in as root (gaudi-ai-root)`);
+  }
+}
+process.exit(failed ? 1 : 0);
+JS
+  pass "docs/nasazeni.html: root signs in over SSH only until Zabezpeč SSH; the Hetzner Cloud Console gets the admin back in"
+}
+
 check_guide_prunes_images_after_smoke() {
   run_guide_check "docs/nasazeni.html: old images pile up on the server after updates" <<'JS'
 let failed = false;
@@ -409,6 +434,7 @@ main() {
   check_guide_clones_public_repo
   check_license
   check_guide_security_updates
+  check_guide_hardens_ssh
   check_guide_prunes_images_after_smoke
   check_guide_makes_no_admin_key_by_hand
   check_dependabot_watches_images
