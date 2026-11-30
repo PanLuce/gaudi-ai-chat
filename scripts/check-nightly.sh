@@ -50,23 +50,42 @@ prepare_work_dir() {
   printf 'NIGHTLY_PING_URL=\n' > "$OFF_ENV"
 }
 
-# Marks the reboot as wanted since <days> ago, the way apt leaves /var/run/reboot-required.
-reboot_wanted_since() {
-  python3 -c 'import os, sys, time; open(sys.argv[1], "w").close(); t = time.time() - float(sys.argv[2]); os.utime(sys.argv[1], (t, t))' \
-    "$REBOOT_FILE" "$(( $1 * DAY + 3600 ))"
+# Creates the file with its last change <days> ago (plus an hour, so a whole day has passed).
+file_changed_days_ago() {
+  python3 -c 'import os, sys, time; open(sys.argv[1], "a").close(); t = time.time() - float(sys.argv[2]); os.utime(sys.argv[1], (t, t))' \
+    "$1" "$(( $2 * DAY + 3600 ))"
 }
 
-# A healthy night: the backup works, the disk has room, a reboot waits only since yesterday (REBOOT_WANTED_DAYS).
+# The server before a night: apt rewrote /var/run/reboot-required <REBOOT_WANTED_DAYS> ago (empty: no reboot
+# wanted), and nightly.sh first saw it <REBOOT_SEEN_DAYS> ago (empty: never). apt rewrites the file with every
+# update that wants a restart, so only nightly.sh's own memory says how long the restart has waited.
+set_up_the_server() {
+  rm -rf "$REBOOT_FILE" "$WORK/state"
+  mkdir -p "$WORK/state"
+  [ -z "${REBOOT_WANTED_DAYS-1}" ] || file_changed_days_ago "$REBOOT_FILE" "${REBOOT_WANTED_DAYS:-1}"
+  [ -z "${REBOOT_SEEN_DAYS:-}" ] || file_changed_days_ago "$WORK/state/reboot-pending-since" "$REBOOT_SEEN_DAYS"
+}
+
+# A healthy night: the backup works, the disk has room, a reboot waits only since yesterday (set_up_the_server).
 # Arguments are env assignments that change it, then optionally "--" and the arguments of nightly.sh.
 report_of_a_night() {
   local assignments=() arguments=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do assignments+=("$1"); shift; done
   [ $# -eq 0 ] || { shift; arguments=("$@"); }
   : > "$REPORTS"
-  reboot_wanted_since "${REBOOT_WANTED_DAYS:-1}"
-  env GAUDI_ENV_FILE="$PING_ENV" NIGHTLY_BACKUP_COMMAND=true NIGHTLY_REBOOT_FILE="$REBOOT_FILE" NIGHTLY_MIN_FREE_GB=0 \
-    "${assignments[@]+"${assignments[@]}"}" "$NIGHTLY" "${arguments[@]+"${arguments[@]}"}" > "$WORK/output" 2>&1 || true
+  set_up_the_server
+  night_on_the_server "${assignments[@]+"${assignments[@]}"}" -- "${arguments[@]+"${arguments[@]}"}"
   cat "$REPORTS"
+}
+
+# night_on_the_server <env assignments> -- <arguments of nightly.sh>: one run on the server as it is now.
+night_on_the_server() {
+  local assignments=() arguments=()
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do assignments+=("$1"); shift; done
+  [ $# -eq 0 ] || { shift; arguments=("$@"); }
+  env GAUDI_ENV_FILE="$PING_ENV" NIGHTLY_BACKUP_COMMAND=true NIGHTLY_REBOOT_FILE="$REBOOT_FILE" NIGHTLY_MIN_FREE_GB=0 \
+    NIGHTLY_STATE_DIR="$WORK/state" "${assignments[@]+"${assignments[@]}"}" "$NIGHTLY" "${arguments[@]+"${arguments[@]}"}" \
+    > "$WORK/output" 2>&1 || true
 }
 
 # expect_report <case> <report> <path> <words in the body>
@@ -92,7 +111,17 @@ check_low_disk() {
 }
 
 check_reboot_waiting_too_long() {
-  expect_report "reboot waiting 8 days" "$(REBOOT_WANTED_DAYS=8 report_of_a_night)" "$PING_PATH/fail" "čeká na restart"
+  expect_report "reboot waiting 8 days, apt rewrote the file yesterday" \
+    "$(REBOOT_WANTED_DAYS=1 REBOOT_SEEN_DAYS=8 report_of_a_night)" "$PING_PATH/fail" "čeká na restart"
+}
+
+# After the restart the wait starts again: an update the night after does not count the old days.
+check_reboot_done_then_new_update() {
+  REBOOT_WANTED_DAYS= REBOOT_SEEN_DAYS=8 report_of_a_night > /dev/null
+  file_changed_days_ago "$REBOOT_FILE" 0
+  : > "$REPORTS"
+  night_on_the_server
+  expect_report "reboot done, a new update wants one the next night" "$(cat "$REPORTS")" "$PING_PATH" "Záloha hotová"
 }
 
 check_alert_test() {
@@ -115,6 +144,7 @@ main() {
   check_failed_backup
   check_low_disk
   check_reboot_waiting_too_long
+  check_reboot_done_then_new_update
   check_alert_test
   check_monitoring_off
 }

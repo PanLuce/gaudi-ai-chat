@@ -12,6 +12,7 @@ set -euo pipefail
 readonly BACKUP_COMMAND="${NIGHTLY_BACKUP_COMMAND:-$REPO_ROOT/scripts/backup.sh}"
 readonly REBOOT_FILE="${NIGHTLY_REBOOT_FILE:-/var/run/reboot-required}"
 readonly MIN_FREE_GB="${NIGHTLY_MIN_FREE_GB:-20}"
+readonly STATE_DIR="${NIGHTLY_STATE_DIR:-$REPO_ROOT/backups}"
 readonly REBOOT_WAIT_DAYS=7
 
 REASONS="" # one line for each thing a person must do, in Czech
@@ -32,9 +33,16 @@ check_free_disk() {
     || add_reason "Na disku zbývá $free GB, potřeba je aspoň $MIN_FREE_GB GB (průvodce nasazením, krok Aktualizace)."
 }
 
-# apt creates the file when an update needs a restart; the monthly update restarts the server.
+# apt creates the file when an update needs a restart and rewrites it with every later one, so its age says
+# nothing: the first night that sees it leaves a mark, and the restart (file gone) removes the mark.
 check_pending_reboot() {
-  [ -z "$(find "$REBOOT_FILE" -mtime +"$REBOOT_WAIT_DAYS" 2>/dev/null)" ] \
+  local since="$STATE_DIR/reboot-pending-since"
+  if [ ! -e "$REBOOT_FILE" ]; then
+    rm -f "$since"
+    return 0
+  fi
+  [ -e "$since" ] || touch "$since"
+  [ -z "$(find "$since" -mtime +"$REBOOT_WAIT_DAYS")" ] \
     || add_reason "Server čeká na restart déle než $REBOOT_WAIT_DAYS dní: ssh gaudi-ai sudo reboot (průvodce nasazením, krok Aktualizace)."
 }
 
