@@ -304,9 +304,9 @@ ssh -N -L 4000:127.0.0.1:4000 gaudi-ai`,
 
   { phase: "Zálohy", title: "Zapni noční zálohu", short: "Noční záloha",
     why: "Záloha je fotka všech dat. Každou noc se udělá nová a drží se posledních 14. Chat se na ni asi na 15 sekund zastaví, proto ve 2:30 času serveru (UTC, v Praze 3:30 nebo 4:30). Zálohy zatím leží jen na serveru: když zmizí server, zmizí i ony. Kopie na Google Drive je připravená, ale vypnutá, dokud ji neověříme proti skutečnému Drive (issue #8). Pozor: obnova ze zálohy je na serveru zatím nevyzkoušená.",
-    where: "Na serveru jako gaudi. Druhý příkaz zapíše noční zálohu do crontabu; starší řádek se zálohou nahradí, takže tam je vždy jen jednou. Doporučení (nepovinné): dokud v Chatu nejsou data lidí, vyzkoušej obnovu: cd ~/gaudi-ai-chat && scripts/backup.sh && scripts/restore.sh \"$(ls -td backups/*/ | head -1)\" && scripts/smoke.sh. Na dotaz napiš RESTORE. Obnova vrátí stav z té zálohy; když smoke.sh skončí samými ✓, zálohy umíš obnovit.",
+    where: "Na serveru jako gaudi. Druhý příkaz zapíše noční běh do crontabu: scripts/nightly.sh udělá zálohu a zkontroluje místo na disku a čekající restart (hlášení o tom zapneš v dalším kroku). Starší řádek se zálohou nahradí, takže tam je vždy jen jednou. Doporučení (nepovinné): dokud v Chatu nejsou data lidí, vyzkoušej obnovu: cd ~/gaudi-ai-chat && scripts/backup.sh && scripts/restore.sh \"$(ls -td backups/*/ | head -1)\" && scripts/smoke.sh. Na dotaz napiš RESTORE. Obnova vrátí stav z té zálohy; když smoke.sh skončí samými ✓, zálohy umíš obnovit.",
     command: `cd ~/gaudi-ai-chat && mkdir -p backups && scripts/backup.sh
-line='30 2 * * * cd /home/gaudi/gaudi-ai-chat && scripts/backup.sh >> backups/backup.log 2>&1'; (crontab -l 2>/dev/null | grep -vF 'scripts/backup.sh'; echo "$line") | crontab -
+line='30 2 * * * cd /home/gaudi/gaudi-ai-chat && scripts/nightly.sh >> backups/backup.log 2>&1'; (crontab -l 2>/dev/null | grep -vE 'scripts/(backup|nightly)\\.sh'; echo "$line") | crontab -
 crontab -l`,
     see: "První příkaz končí „✓ backup complete“ a cestou ke složce. crontab -l ukáže nový řádek.",
     guides: [

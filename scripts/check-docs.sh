@@ -347,7 +347,7 @@ check_guide_backup_stays_on_server() {
 let failed = false;
 const report = (message) => { failed = true; console.error(`✗ ${message}`); };
 const nightly = guide.STEPS.find((step) => step.title === "Zapni noční zálohu");
-if (!nightly || !/scripts\/backup\.sh/.test(nightly.command || "")) report("no nightly crontab line with scripts/backup.sh");
+if (!nightly || !/^line='[^']*scripts\/nightly\.sh[^']*'/m.test(nightly.command || "")) report("no nightly crontab line with scripts/nightly.sh");
 guide.STEPS.forEach((step, index) => {
   if (/scripts\/offsite\.sh/.test(step.command || "")) report(`step ${index + 1} (${step.title}): runs scripts/offsite.sh, which is off (#8)`);
 });
