@@ -312,6 +312,18 @@ crontab -l`,
     guides: [
       { label: "crontab: formát řádku", url: "https://manpages.ubuntu.com/manpages/noble/en/man5/crontab.5.html" } ] },
 
+  { phase: "Zálohy", title: "Zapni hlídání", short: "Hlídání", manual: true,
+    why: "Jako hlásič kouře: mlčí, dokud je vše v pořádku, a ozve se, když ne. Server každou noc po záloze pošle hlášení na Healthchecks.io. Když hlásí potíž (záloha selhala, na disku zbývá méně než 20 GB, restart čeká déle než 7 dní) nebo vůbec nedorazí (server stojí), přijde e-mail tobě i druhému člověku ze školy. UptimeRobot každých 5 minut zkouší, jestli Chat odpovídá, a když ne, pošle e-mail také. Obě služby jsou zdarma, i pro školu.",
+    where: "1) V prohlížeči na healthchecks.io: Sign Up (školní e-mail) → Add Check, jméno gaudi-ai noční, Period 1 day, Grace 3 hours → zkopíruj Ping URL (začíná hc-ping.com/). V Integrations přidej e-mail druhého člověka a zapni ho u checku. 2) Na serveru jako gaudi, sám (ne přes Claude): read se zeptá na Ping URL, vlož ji a dej Enter; adresa se nevypíše ani neuloží do historie. 3) V prohlížeči na uptimerobot.com: Sign Up → New Monitor, typ HTTP(s), URL https://ai.skolagaudi.cz/health, interval 5 minut; v Alert Contacts přidej druhého člověka a zaškrtni ho u monitoru.",
+    command: `cd ~/gaudi-ai-chat
+read -r -p "Ping URL z Healthchecks.io: " PING_URL
+sed -i '/^NIGHTLY_PING_URL=/d' .env && printf 'NIGHTLY_PING_URL=%s\\n' "$PING_URL" >> .env
+scripts/nightly.sh alert-test`,
+    see: "„✓ test alert sent“. Do pár minut přijde tobě i druhému člověku e-mail z Healthchecks.io se zprávou „Zkouška upozornění ze serveru gaudi-ai“. Check zůstane červený do první noční zálohy, pak zezelená (a přijde e-mail, že je zase v pořádku). Monitor v UptimeRobot je zelený (Up).",
+    guides: [
+      { label: "Healthchecks.io: dokumentace", url: "https://healthchecks.io/docs/" },
+      { label: "UptimeRobot: nápověda", url: "https://help.uptimerobot.com/en/" } ] },
+
   { phase: "Zálohy", title: "Ulož .env do správce hesel", short: "Uložení .env", manual: true,
     why: "Záloha bez klíčů je trezor bez klíče. .env v záloze záměrně není, takže jeho kopie musí být ve správci hesel. Proto až teď, kdy je .env úplný.",
     where: "V terminálu na svém počítači, sám (ne přes Claude). Příkaz jen ukáže obsah souboru ze serveru, nic neukládá. Výpis zkopíruj do správce hesel jako bezpečnou poznámku a pak okno terminálu vyčisti (Cmd+K nebo příkaz clear).",
@@ -347,7 +359,7 @@ Server mám v ~/.ssh/config jako gaudi-ai (uživatel gaudi, správcovské přík
 const PROMPT_RULES = `Pravidla:
 - Nikdy nevypisuj obsah .env ani žádný klíč či heslo. Když je potřeba hodnota, řekni mi, kde ji najdu, a nech mě ji vložit.
 - Příkazy na serveru spouštěj přes ssh gaudi-ai, nebo ssh gaudi-ai-root tam, kde krok říká root (jen kroky do Zabezpeč SSH).
-- Kroky ve webových konzolích (Hetzner, Gigaserver, GitHub, Anthropic, Google) neděláš ty: popiš mi je, počkej na moje „hotovo“ a pak ověř výsledek.
+- Kroky ve webových konzolích (Hetzner, Gigaserver, GitHub, Anthropic, Google, Healthchecks.io, UptimeRobot) neděláš ty: popiš mi je, počkej na moje „hotovo“ a pak ověř výsledek.
 - Nic nemaž a nic nepřeskakuj bez mého potvrzení.
 - Na konci ověř výsledek a napiš mi přesně, co vidíš.`;
 

@@ -168,6 +168,16 @@ Zálohy zatím leží **jen na serveru**: když zmizí server, zmizí i ony (kop
 **Obnova je na serveru zatím nevyzkoušená.** Průvodce (krok Zapni noční zálohu) proto doporučuje ji při nasazení
 zkusit, dokud v Chatu nejsou data lidí: `scripts/backup.sh`, `scripts/restore.sh` na nejnovější zálohu, `scripts/smoke.sh`.
 
+### Hlídání
+
+Dvě služby zdarma pošlou e-mail správci a druhému člověku ze školy (průvodce, krok Zapni hlídání):
+- **Healthchecks.io** dostává jedno hlášení z `scripts/nightly.sh` každou noc. E-mail přijde, když hlášení
+  řekne `/fail` (záloha selhala, na disku méně než 20 GB, restart čeká déle než 7 dní; důvod je v e-mailu), nebo
+  když do 3 h po termínu nedorazí vůbec (server stojí, cron neběží). Adresa je `NIGHTLY_PING_URL` v `.env`.
+- **UptimeRobot** každých 5 minut zkouší `https://ai.skolagaudi.cz/health` a ozve se, když Chat neodpovídá.
+
+`scripts/nightly.sh alert-test` pošle zkušební upozornění.
+
 ### Kopie na Google Drive
 
 **Zatím vypnutá:** proti skutečnému Google Drive se ještě neověřila (issue #8, ADR 0003), proto ji průvodce
