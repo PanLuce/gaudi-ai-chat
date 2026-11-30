@@ -4,6 +4,7 @@
 # Local links (localhost) need the running stack; --offline skips every link (CI, no stack). Free.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/guide-lib.sh"
 
 readonly PAGES="prehled.html nasazeni.html"
 # One word for each part, the same on every page and in the README.
@@ -68,25 +69,6 @@ check_no_secrets() {
 }
 
 # Runs the guide's own data script in node and checks the prompt of every step that is ready.
-# Every guide check starts from the same data: the <script id="guide-data"> of docs/nasazeni.html,
-# run in a sandbox. The check's JS gets `guide` with STEPS and the helpers the page defines (null if missing).
-readonly GUIDE_LOADER='const fs = require("fs"), vm = require("vm");
-const html = fs.readFileSync(process.argv[2], "utf8");
-const data = html.match(/<script id="guide-data">([\s\S]*?)<\/script>/);
-if (!data) { console.error("✗ no <script id=\"guide-data\"> with the steps"); process.exit(1); }
-const guide = {};
-vm.runInNewContext(data[1] + `
-this.STEPS = typeof STEPS === "undefined" ? null : STEPS;
-this.promptFor = typeof promptFor === "function" ? promptFor : null;
-this.phaseLabel = typeof phaseLabel === "function" ? phaseLabel : null;
-this.phaseSteps = typeof phaseSteps === "function" ? phaseSteps : null;`, guide);
-if (!guide.STEPS) { console.error("✗ guide-data defines no STEPS"); process.exit(1); }'
-
-# Reads the check's JS from stdin and runs it after the loader; fails with $1 when it exits non-zero.
-run_guide_check() {
-  { printf '%s\n' "$GUIDE_LOADER"; cat; } | node - "$REPO_ROOT/docs/nasazeni.html" || fail "$1"
-}
-
 check_guide_prompts() {
   run_guide_check "docs/nasazeni.html: a step has no complete prompt" <<'JS'
 let failed = false;
@@ -217,6 +199,31 @@ if (!update || !/\[ -f \/var\/run\/reboot-required \]/.test(update.command || ""
 process.exit(failed ? 1 : 0);
 JS
   pass "docs/nasazeni.html: security fixes install every night; reboot and Docker stay in the monthly update"
+}
+
+# Root may sign in over SSH only until the step "Zabezpeč SSH"; what sshd and sudo then do,
+# scripts/check-ssh-hardening.sh shows by running the step. Here: where the step sits, a way back in when
+# locked out, and no later step that still needs root over SSH.
+check_guide_hardens_ssh() {
+  run_guide_check "docs/nasazeni.html: root can still sign in over SSH" <<'JS'
+let failed = false;
+const report = (message) => { failed = true; console.error(`✗ ${message}`); };
+const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
+const index = at("Zabezpeč SSH");
+if (index < 0) report("no step Zabezpeč SSH");
+else {
+  const step = guide.STEPS[index];
+  const text = JSON.stringify(step);
+  if (index !== at("Založ uživatele gaudi") + 1) report("the step Zabezpeč SSH does not follow Založ uživatele gaudi");
+  if (!/apt-get install -y fail2ban/.test(step.command || "")) report("the step does not install fail2ban");
+  if (!/Hetzner Cloud Console.*Rescue/.test(text)) report("the step has no way back in when locked out (Hetzner Cloud Console → Rescue)");
+  for (const later of guide.STEPS.slice(index + 1)) {
+    if (/gaudi-ai-root/.test(JSON.stringify(later))) report(`the step ${later.title} still signs in as root (gaudi-ai-root)`);
+  }
+}
+process.exit(failed ? 1 : 0);
+JS
+  pass "docs/nasazeni.html: root signs in over SSH only until Zabezpeč SSH; the Hetzner Cloud Console gets the admin back in"
 }
 
 check_guide_prunes_images_after_smoke() {
@@ -427,6 +434,7 @@ main() {
   check_guide_clones_public_repo
   check_license
   check_guide_security_updates
+  check_guide_hardens_ssh
   check_guide_prunes_images_after_smoke
   check_guide_makes_no_admin_key_by_hand
   check_dependabot_watches_images
