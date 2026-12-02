@@ -27,6 +27,7 @@ Podrobnosti jsou v hlavičce každého skriptu. Všechny kontroly jsou zdarma: �
 | `scripts/smoke.sh` | Ověří běžící stack přes porty, které používají lidé. Skutečnou odpověď a obrázek zkoušíš ručně (průvodce, krok Ověř, že vše funguje). |
 | `scripts/check-docs.sh` | Ověří `docs/` a README: odkazy, slovník názvů, žádná tajemství, úplné kroky průvodce. Potřebuje `node` a běžící stack; `--offline` vynechá odkazy (CI). |
 | `scripts/check-ssh-hardening.sh` | Spustí příkazy kroku „Zabezpeč SSH“ z průvodce v čistém Ubuntu 24.04 a ověří, že se root ani heslo přes SSH nepřihlásí a `gaudi` má `sudo`. Běží v CI. |
+| `scripts/check-nightly.sh` | Spustí `nightly.sh` pro každý případ (vše v pořádku, selhaná záloha, plný disk, restart čeká 8 dní, zkouška upozornění, hlídání vypnuté) a ověří hlášení, které by odešlo. Hlášení zachytí lokálně, bez sítě. Běží v CI. |
 | `scripts/check-config.sh` | Bez spuštění stacku: ven je publikovaný jen Vchod, Brána jen na `127.0.0.1`, Brána nabízí modely Claude. Běží v CI. |
 | `scripts/check-czech-errors.sh` | Testy českých hlášek Brány (`litellm/test_czech_errors.py`) uvnitř obrazu LiteLLM z `docker-compose.yml`, bez sítě. Běží v CI. |
 | `scripts/check-gateway.sh` | Brána tak, jak ji volá Chat, jen s Bránou a Databází: rozpočty a české hlášky. Chybějící služby spustí. Běží v CI. |
@@ -35,6 +36,7 @@ Podrobnosti jsou v hlavičce každého skriptu. Všechny kontroly jsou zdarma: �
 | `scripts/check-bootstrap-secrets.sh` | Bootstrap na čerstvém `.env` vygeneruje všechna hesla a bez `WEBUI_ADMIN_EMAIL` se zastaví. |
 | `scripts/check-first-admin.sh` | Dočasný Chat s prázdnou databází: správce z `.env` se přihlásí, registrace je zavřená. |
 | `scripts/backup.sh` | Záloha databází a souborů Chatu do `backups/<čas>/`, drží posledních 14. |
+| `scripts/nightly.sh [alert-test]` | Noční běh z cronu: záloha, kontrola disku (aspoň 20 GB) a čekajícího restartu (nejvýš 7 dní), pak jedno hlášení na Healthchecks.io (`NIGHTLY_PING_URL` v `.env`; prázdné = vypnuto). `alert-test` pošle zkušební upozornění. |
 | `scripts/restore.sh <adresář>` | Obnova ze zálohy; vše od zálohy se ztratí, aktuální stav se nejdřív uloží jako další záloha. |
 | `scripts/check-backup-restore.sh` | Záloha vrátí smazaný chat, soubor i útratu, poškozenou zálohu obnova odmítne. **Ne na serveru v provozu.** |
 | `scripts/offsite.sh upload \| list \| download <čas>` | Zašifrovaná kopie záloh na Google Drive. **Zatím vypnuto (#8)**, viz [Kopie na Google Drive](#kopie-na-google-drive). |
@@ -134,7 +136,7 @@ checků merge nejde. Celý stack (`scripts/smoke.sh`) v CI neběží, jen lokál
 
 | Check | Co ověří | Jak dlouho |
 |---|---|---|
-| `unit` | konfigurace bez spuštění (`check-config.sh`), hesla z bootstrapu, offline `check-docs.sh`, krok „Zabezpeč SSH“ v čistém Ubuntu (`check-ssh-hardening.sh`) | ~1 min |
+| `unit` | konfigurace bez spuštění (`check-config.sh`), hesla z bootstrapu, offline `check-docs.sh`, krok „Zabezpeč SSH“ v čistém Ubuntu (`check-ssh-hardening.sh`), noční hlášení (`check-nightly.sh`) | ~1 min |
 | `czech-errors` | české hlášky Brány v obrazu LiteLLM (`check-czech-errors.sh`) | ~1 min |
 | `gateway` | Brána a Databáze: rozpočty a hlášky tak, jak je vidí Chat (`check-gateway.sh`) | ~1,5 min |
 | `chat-contract` | Chat bez Terminálu na prázdné databázi: bootstrap najde všechna admin API (`check-chat-contract.sh`). Jen když se změnilo něco, na čem stojí; jinak projde hned. | ~4 min |
@@ -160,17 +162,27 @@ Databáze 83 MB, Terminál 74 MB, Vchod 16 MB — dohromady asi 1,5 GB. Stropy v
 `scripts/backup.sh` uloží dump databází `openwebui` a `litellm` a soubory Chatu (nahrané soubory, vyhledávací
 index; bez `cache/`) do `backups/<čas>/` (jen pro vlastníka, mimo git). Chat se přitom asi na 15 s zastaví
 (`backup.sh` vypíše `chat stopped for N s`), aby databáze a soubory byly ze stejné chvíle. Na serveru běží
-každou noc ve 2:30 UTC z cronu. `.env` v záloze není — kopie patří do správce hesel.
+každou noc ve 2:30 UTC z cronu přes `scripts/nightly.sh`, log je v `backups/backup.log`. `.env` v záloze není — kopie patří do správce hesel.
 
 Zálohy zatím leží **jen na serveru**: když zmizí server, zmizí i ony (kopie na Google Drive je vypnutá, viz níže).
 **Obnova je na serveru zatím nevyzkoušená.** Průvodce (krok Zapni noční zálohu) proto doporučuje ji při nasazení
 zkusit, dokud v Chatu nejsou data lidí: `scripts/backup.sh`, `scripts/restore.sh` na nejnovější zálohu, `scripts/smoke.sh`.
 
+### Hlídání
+
+Dvě služby zdarma pošlou e-mail správci a druhému člověku ze školy (průvodce, krok Zapni hlídání):
+- **Healthchecks.io** dostává jedno hlášení z `scripts/nightly.sh` každou noc. E-mail přijde, když hlášení
+  řekne `/fail` (záloha selhala, na disku méně než 20 GB, restart čeká déle než 7 dní; důvod je v e-mailu), nebo
+  když do 3 h po termínu nedorazí vůbec (server stojí, cron neběží). Adresa je `NIGHTLY_PING_URL` v `.env`.
+- **UptimeRobot** každých 5 minut zkouší `https://ai.skolagaudi.cz/health` a ozve se, když Chat neodpovídá.
+
+`scripts/nightly.sh alert-test` pošle zkušební upozornění.
+
 ### Kopie na Google Drive
 
 **Zatím vypnutá:** proti skutečnému Google Drive se ještě neověřila (issue #8, ADR 0003), proto ji průvodce
-nezapíná a noční cron spouští jen `scripts/backup.sh`. Kód je připravený; zapnutí = krok v průvodci a
-`&& scripts/offsite.sh upload` v cronu. Až bude zapnutá, platí:
+nezapíná a noční běh (`scripts/nightly.sh`) ji nevolá. Kód je připravený; zapnutí = krok v průvodci a
+volání `scripts/offsite.sh upload` v `nightly.sh` hned po záloze. Až bude zapnutá, platí:
 
 Hned po noční záloze `scripts/offsite.sh upload` nahraje zálohu zašifrovanou (rclone `crypt`) na sdílený
 disk školy na Google Drive; drží se posledních 30 záloh (při výpadcích tedy pokryjí víc než 30 dní).

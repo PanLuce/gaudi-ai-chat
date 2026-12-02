@@ -6,7 +6,8 @@
 GAUDI_LIB_SOURCED=1
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="$REPO_ROOT/.env"
+# GAUDI_ENV_FILE: another .env, for the checks that need their own (check-nightly.sh).
+ENV_FILE="${GAUDI_ENV_FILE:-$REPO_ROOT/.env}"
 LITELLM_URL="http://127.0.0.1:4000"
 
 # Default monthly budget of every staff member; litellm/config.yaml refers to it by id.

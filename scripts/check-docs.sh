@@ -226,6 +226,30 @@ JS
   pass "docs/nasazeni.html: root signs in over SSH only until Zabezpeč SSH; the Hetzner Cloud Console gets the admin back in"
 }
 
+# Two services e-mail the people: Healthchecks.io when the nightly report says /fail or does not arrive,
+# UptimeRobot when /health does not answer. The step proves the e-mail arrives with nightly.sh alert-test.
+check_guide_turns_on_monitoring() {
+  run_guide_check "docs/nasazeni.html: nobody hears when the server needs a person" <<'JS'
+let failed = false;
+const report = (message) => { failed = true; console.error(`✗ ${message}`); };
+const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
+const index = at("Zapni hlídání");
+if (index < 0) report("no step Zapni hlídání");
+else {
+  const step = guide.STEPS[index];
+  const text = JSON.stringify(step);
+  const command = step.command || "";
+  if (index !== at("Zapni noční zálohu") + 1) report("the step Zapni hlídání does not follow Zapni noční zálohu");
+  if (!/read -r[^\n]*\n[^]*NIGHTLY_PING_URL/.test(command)) report("the step does not read the ping URL into .env (read -r, then NIGHTLY_PING_URL)");
+  if (!/scripts\/nightly\.sh alert-test/.test(command)) report("the step sends no test alert (scripts/nightly.sh alert-test)");
+  if (!/healthchecks\.io/i.test(text)) report("the step does not set up Healthchecks.io");
+  if (!/uptimerobot/i.test(text) || !/ai\.skolagaudi\.cz\/health/.test(text)) report("the step does not watch https://ai.skolagaudi.cz/health with UptimeRobot");
+}
+process.exit(failed ? 1 : 0);
+JS
+  pass "docs/nasazeni.html: Healthchecks.io hears the nightly report, UptimeRobot watches /health, a test alert proves the e-mail"
+}
+
 check_guide_prunes_images_after_smoke() {
   run_guide_check "docs/nasazeni.html: old images pile up on the server after updates" <<'JS'
 let failed = false;
@@ -347,7 +371,7 @@ check_guide_backup_stays_on_server() {
 let failed = false;
 const report = (message) => { failed = true; console.error(`✗ ${message}`); };
 const nightly = guide.STEPS.find((step) => step.title === "Zapni noční zálohu");
-if (!nightly || !/scripts\/backup\.sh/.test(nightly.command || "")) report("no nightly crontab line with scripts/backup.sh");
+if (!nightly || !/^line='[^']*scripts\/nightly\.sh[^']*'/m.test(nightly.command || "")) report("no nightly crontab line with scripts/nightly.sh");
 guide.STEPS.forEach((step, index) => {
   if (/scripts\/offsite\.sh/.test(step.command || "")) report(`step ${index + 1} (${step.title}): runs scripts/offsite.sh, which is off (#8)`);
 });
@@ -439,6 +463,7 @@ main() {
   check_guide_makes_no_admin_key_by_hand
   check_dependabot_watches_images
   check_guide_backup_stays_on_server
+  check_guide_turns_on_monitoring
   check_guide_matches_the_stack
   check_readme_restore_order
   check_no_paid_checks
