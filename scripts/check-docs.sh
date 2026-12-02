@@ -240,7 +240,7 @@ else {
   const text = JSON.stringify(step);
   const command = step.command || "";
   if (index !== at("Zapni noční zálohu") + 1) report("the step Zapni hlídání does not follow Zapni noční zálohu");
-  if (!/read -r[^\n]*\n[^]*NIGHTLY_PING_URL/.test(command)) report("the step does not read the ping URL into .env (read -r, then NIGHTLY_PING_URL)");
+  if (!/read -rs [^\n]*\n[^]*NIGHTLY_PING_URL/.test(command)) report("the step does not read the ping URL into .env without showing it (read -rs, then NIGHTLY_PING_URL)");
   if (!/scripts\/nightly\.sh alert-test/.test(command)) report("the step sends no test alert (scripts/nightly.sh alert-test)");
   if (!/healthchecks\.io/i.test(text)) report("the step does not set up Healthchecks.io");
   if (!/uptimerobot/i.test(text) || !/ai\.skolagaudi\.cz\/health/.test(text)) report("the step does not watch https://ai.skolagaudi.cz/health with UptimeRobot");
