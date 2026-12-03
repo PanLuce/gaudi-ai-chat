@@ -32,6 +32,7 @@ check_link() {
   local url=$1 page=$2 status
   case "$url" in
     *"$NOT_YET_DEPLOYED"*) info "$page: $url exists after deployment, skipped"; return ;;
+    */oauth/google/login/callback) info "$page: $url is where Google sends people back, not a page, skipped"; return ;;
   esac
   status=$(curl -s -o /dev/null -L --max-time 20 -A "Mozilla/5.0 (check-docs)" -w '%{http_code}' "$url" || true)
   case "$status" in
@@ -384,21 +385,17 @@ JS
   pass "docs/nasazeni.html: the backup stays on the server; the guide warns that restore is untried"
 }
 
-# Sign-up is closed (WEBUI_ADMIN_EMAIL) until Google login (#3) lands in docker-compose.yml.
+# Nobody signs up in Chat: the admin comes from .env and staff sign in with Google (an account appears then).
 check_guide_matches_the_stack() {
-  local signup_open=false
-  grep -q ENABLE_OAUTH_SIGNUP "$REPO_ROOT/docker-compose.yml" && signup_open=true
-  SIGNUP_OPEN=$signup_open run_guide_check "docs/nasazeni.html: a step does not match how the stack works" <<'JS'
+  run_guide_check "docs/nasazeni.html: a step does not match how the stack works" <<'JS'
 let failed = false;
 const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
 const text = (step) => [step.why, step.where, step.see].join(" ");
-if (process.env.SIGNUP_OPEN !== "true") {
-  guide.STEPS.forEach((step, index) => {
-    if (/zaregistr/i.test(text(step))) {
-      failed = true; console.error(`✗ step ${index + 1} (${step.title}): sends people to sign up, but sign-up is closed`);
-    }
-  });
-}
+guide.STEPS.forEach((step, index) => {
+  if (/zaregistr/i.test(text(step))) {
+    failed = true; console.error(`✗ step ${index + 1} (${step.title}): sends people to sign up, but Chat has no sign-up`);
+  }
+});
 // The copy in the password manager is made once .env is complete, after the nightly backup; no Drive key (#8).
 const saved = guide.STEPS[at("Ulož .env do správce hesel")];
 if (!saved || at("Ulož .env do správce hesel") < at("Zapni noční zálohu") || /drive-backup\.json/.test(JSON.stringify(saved))) {
@@ -410,7 +407,37 @@ if (!guide.STEPS.some((step) => /Monthly spend cap/.test(text(step)))) {
 }
 process.exit(failed ? 1 : 0);
 JS
-  pass "docs/nasazeni.html: the guide matches closed sign-up, the .env copy and the provider caps"
+  pass "docs/nasazeni.html: the guide sends nobody to sign up, matches the .env copy and the provider caps"
+}
+
+# Whoever deploys creates the Google client (the school's Workspace, Internal) and puts it in .env unseen;
+# then staff sign in with Google instead of getting accounts by hand.
+check_guide_sets_up_google_sign_in() {
+  run_guide_check "docs/nasazeni.html: staff cannot sign in with their school Google account" <<'JS'
+let failed = false;
+const report = (message) => { failed = true; console.error(`✗ ${message}`); };
+const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
+const step = guide.STEPS[at("Založ přihlášení přes Google")];
+if (!step) report("no step Založ přihlášení přes Google");
+else {
+  const text = JSON.stringify(step);
+  if (step.phase !== "Příprava") report("the Google client is not made in Příprava, before .env is filled in");
+  if (!/Internal/.test(text)) report("the Google client is not Internal (only school accounts)");
+  ["http://localhost", "https://ai.skolagaudi.cz"].forEach((base) => {
+    if (!text.includes(`${base}/oauth/google/login/callback`)) report(`no redirect URI ${base}/oauth/google/login/callback`);
+  });
+}
+const env = (guide.STEPS[at("Vyplň .env")] || {}).command || "";
+if (!/read -rs [^\n]*\n[^]*GOOGLE_CLIENT_SECRET/.test(env) || !/GOOGLE_CLIENT_ID/.test(env)) {
+  report("Vyplň .env does not put GOOGLE_CLIENT_ID and the secret (read -rs) into .env");
+}
+const handover = guide.STEPS[at("Předej chat lidem")];
+if (!handover || !/Google/.test(handover.where) || /Přidat uživatele/.test(handover.where)) {
+  report("Předej chat lidem still makes accounts by hand instead of the Google sign-in");
+}
+process.exit(failed ? 1 : 0);
+JS
+  pass "docs/nasazeni.html: the Google client is made and put in .env; staff sign in with Google"
 }
 
 # On a new server the old .env holds keys that exist only in the old databases, so bootstrap can run only
@@ -465,6 +492,7 @@ main() {
   check_guide_backup_stays_on_server
   check_guide_turns_on_monitoring
   check_guide_matches_the_stack
+  check_guide_sets_up_google_sign_in
   check_readme_restore_order
   check_no_paid_checks
 }

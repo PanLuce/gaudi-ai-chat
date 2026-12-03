@@ -28,6 +28,7 @@ Podrobnosti jsou v hlavičce každého skriptu. Všechny kontroly jsou zdarma: �
 | `scripts/check-docs.sh` | Ověří `docs/` a README: odkazy, slovník názvů, žádná tajemství, úplné kroky průvodce. Potřebuje `node` a běžící stack; `--offline` vynechá odkazy (CI). |
 | `scripts/check-ssh-hardening.sh` | Spustí příkazy kroku „Zabezpeč SSH“ z průvodce v čistém Ubuntu 24.04 a ověří, že se root ani heslo přes SSH nepřihlásí a `gaudi` má `sudo`. Běží v CI. |
 | `scripts/check-nightly.sh` | Spustí `nightly.sh` pro každý případ (vše v pořádku, selhaná záloha, plný disk, restart čeká 8 dní, zkouška upozornění, hlídání vypnuté) a ověří hlášení, které by odešlo. Hlášení zachytí lokálně, bez sítě. Běží v CI. |
+| `scripts/check-sign-in.sh` | Ověří, kdy bootstrap schová formulář s heslem: jen s celým Google klientem v `.env` a se správcem ze školní domény. Běží v CI. |
 | `scripts/check-config.sh` | Bez spuštění stacku: ven je publikovaný jen Vchod, Brána jen na `127.0.0.1`, Brána nabízí modely Claude. Běží v CI. |
 | `scripts/check-czech-errors.sh` | Testy českých hlášek Brány (`litellm/test_czech_errors.py`) uvnitř obrazu LiteLLM z `docker-compose.yml`, bez sítě. Běží v CI. |
 | `scripts/check-gateway.sh` | Brána tak, jak ji volá Chat, jen s Bránou a Databází: rozpočty a české hlášky. Chybějící služby spustí. Běží v CI. |
@@ -60,8 +61,22 @@ stahuje z tohoto veřejného repa bez klíče, nebo z forku školy (průvodce, k
 
 - `docs/prehled.html` — z čeho je systém, pro netechnické lidi. Názvy částí: Vchod, Chat, Brána, Databáze, Terminál, Poskytovatelé.
 - `docs/nasazeni.html` — průvodce nasazením na nový server krok za krokem.
-- `docs/google-oauth-setup.md` — návod pro správce Google Workspace (přihlášení přes Google; připravuje se, issue #3).
 - `docs/adr/` — zaznamenaná rozhodnutí.
+
+## Přihlášení přes Google
+
+Zaměstnanci se přihlašují školním účtem Google; Chat pustí jen `@skolagaudi.cz` (`SCHOOL_EMAIL_DOMAIN` v
+`scripts/lib.sh`) a nového člověka rovnou jako uživatele. Správce z `WEBUI_ADMIN_EMAIL` se přes Google dostane do
+svého účtu správce (párování podle e-mailu). Google klienta založí ten, kdo nasazuje (průvodce, krok Založ
+přihlášení přes Google), do `.env` patří `GOOGLE_CLIENT_ID` a `GOOGLE_CLIENT_SECRET`.
+
+Formulář s heslem bootstrap schová, jen když jsou oba údaje vyplněné a `WEBUI_ADMIN_EMAIL` je školní; jinak
+zůstane (lokálně bez klienta se tedy přihlašuješ heslem). Heslo správce dál používá bootstrap.
+
+**Když přihlášení přes Google nejde** (smazaný klient, výpadek): v `.env` vymaž hodnotu `GOOGLE_CLIENT_ID=` a
+spusť `scripts/bootstrap.sh`. Formulář s heslem se vrátí a správce se přihlásí heslem `WEBUI_ADMIN_PASSWORD`
+z `.env`. Po opravě klienta hodnotu vrať a bootstrap spusť znovu. Přihlášení přes Google se vypne
+úplně smazáním klienta v Google Cloud Console (Google Auth Platform → Clients → Open WebUI → Delete).
 
 ## Modely
 
@@ -136,7 +151,7 @@ checků merge nejde. Celý stack (`scripts/smoke.sh`) v CI neběží, jen lokál
 
 | Check | Co ověří | Jak dlouho |
 |---|---|---|
-| `unit` | konfigurace bez spuštění (`check-config.sh`), hesla z bootstrapu, offline `check-docs.sh`, krok „Zabezpeč SSH“ v čistém Ubuntu (`check-ssh-hardening.sh`), noční hlášení (`check-nightly.sh`) | ~1 min |
+| `unit` | konfigurace bez spuštění (`check-config.sh`), hesla z bootstrapu, offline `check-docs.sh`, krok „Zabezpeč SSH“ v čistém Ubuntu (`check-ssh-hardening.sh`), noční hlášení (`check-nightly.sh`), formulář s heslem (`check-sign-in.sh`) | ~1 min |
 | `czech-errors` | české hlášky Brány v obrazu LiteLLM (`check-czech-errors.sh`) | ~1 min |
 | `gateway` | Brána a Databáze: rozpočty a hlášky tak, jak je vidí Chat (`check-gateway.sh`) | ~1,5 min |
 | `chat-contract` | Chat bez Terminálu na prázdné databázi: bootstrap najde všechna admin API (`check-chat-contract.sh`). Jen když se změnilo něco, na čem stojí; jinak projde hned. | ~4 min |

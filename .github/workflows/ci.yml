@@ -26,6 +26,7 @@ jobs:
       - run: scripts/check-docs.sh --offline
       - run: scripts/check-ssh-hardening.sh
       - run: scripts/check-nightly.sh
+      - run: scripts/check-sign-in.sh
 
   czech-errors:
     name: czech-errors
