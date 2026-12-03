@@ -61,8 +61,22 @@ stahuje z tohoto veřejného repa bez klíče, nebo z forku školy (průvodce, k
 
 - `docs/prehled.html` — z čeho je systém, pro netechnické lidi. Názvy částí: Vchod, Chat, Brána, Databáze, Terminál, Poskytovatelé.
 - `docs/nasazeni.html` — průvodce nasazením na nový server krok za krokem.
-- `docs/google-oauth-setup.md` — návod pro správce Google Workspace (přihlášení přes Google; připravuje se, issue #3).
 - `docs/adr/` — zaznamenaná rozhodnutí.
+
+## Přihlášení přes Google
+
+Zaměstnanci se přihlašují školním účtem Google; Chat pustí jen `@skolagaudi.cz` (`SCHOOL_EMAIL_DOMAIN` v
+`scripts/lib.sh`) a nového člověka rovnou jako uživatele. Správce z `WEBUI_ADMIN_EMAIL` se přes Google dostane do
+svého účtu správce (párování podle e-mailu). Google klienta založí ten, kdo nasazuje (průvodce, krok Založ
+přihlášení přes Google), do `.env` patří `GOOGLE_CLIENT_ID` a `GOOGLE_CLIENT_SECRET`.
+
+Formulář s heslem bootstrap schová, jen když jsou oba údaje vyplněné a `WEBUI_ADMIN_EMAIL` je školní; jinak
+zůstane (lokálně bez klienta se tedy přihlašuješ heslem). Heslo správce dál používá bootstrap.
+
+**Když přihlášení přes Google nejde** (smazaný klient, výpadek): v `.env` vymaž hodnotu `GOOGLE_CLIENT_ID=` a
+spusť `scripts/bootstrap.sh`. Formulář s heslem se vrátí a správce se přihlásí heslem `WEBUI_ADMIN_PASSWORD`
+z `.env`. Po opravě klienta hodnotu vrať a bootstrap spusť znovu. Přihlášení přes Google se vypne
+úplně smazáním klienta v Google Cloud Console (Google Auth Platform → Clients → Open WebUI → Delete).
 
 ## Modely
 
