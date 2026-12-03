@@ -204,6 +204,19 @@ sync_openwebui_public_address() {
   info "Open WebUI public address: $OPENWEBUI_URL"
 }
 
+# Staff sign in with their school Google account, straight in (only staff have accounts in the domain);
+# the admin from .env reaches the same account by e-mail. Google's client itself comes from .env.
+sync_openwebui_sign_in() {
+  openwebui_admin POST /api/v1/auths/admin/config/oauth "$(jq -cn --arg d "$SCHOOL_EMAIL_DOMAIN" \
+    '{ENABLE_OAUTH_SIGNUP: true, OAUTH_ALLOWED_DOMAINS: $d, OAUTH_MERGE_ACCOUNTS_BY_EMAIL: true}')" >/dev/null \
+    || fail "could not limit Google sign-in to @$SCHOOL_EMAIL_DOMAIN"
+  update_openwebui_config /api/v1/auths/admin/config /api/v1/auths/admin/config \
+    --argjson form "$(login_form_visible)" \
+    '.DEFAULT_USER_ROLE = "user" | .ENABLE_LOGIN_FORM = $form | with_entries(select(.key | test("MFA") | not))' \
+    || fail "could not set who signs in to Chat and how"
+  info "sign-in: Google accounts @$SCHOOL_EMAIL_DOMAIN as staff; password form visible: $(login_form_visible)"
+}
+
 sync_openwebui_connection() {
   openwebui_admin POST /openai/config/update "$(jq -n --arg url "$LITELLM_FOR_OPENWEBUI" --arg key "$OPENWEBUI_LITELLM_KEY" \
     '{ENABLE_OPENAI_API: true, OPENAI_API_BASE_URLS: [$url], OPENAI_API_KEYS: [$key], OPENAI_API_CONFIGS: {}}')" \
@@ -221,6 +234,7 @@ configure_stack() {
   sync_openwebui_image_generation
   sync_openwebui_public_address
   sync_openwebui_terminal
+  sync_openwebui_sign_in
 }
 
 main() {

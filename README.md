@@ -28,6 +28,7 @@ Podrobnosti jsou v hlavičce každého skriptu. Všechny kontroly jsou zdarma: �
 | `scripts/check-docs.sh` | Ověří `docs/` a README: odkazy, slovník názvů, žádná tajemství, úplné kroky průvodce. Potřebuje `node` a běžící stack; `--offline` vynechá odkazy (CI). |
 | `scripts/check-ssh-hardening.sh` | Spustí příkazy kroku „Zabezpeč SSH“ z průvodce v čistém Ubuntu 24.04 a ověří, že se root ani heslo přes SSH nepřihlásí a `gaudi` má `sudo`. Běží v CI. |
 | `scripts/check-nightly.sh` | Spustí `nightly.sh` pro každý případ (vše v pořádku, selhaná záloha, plný disk, restart čeká 8 dní, zkouška upozornění, hlídání vypnuté) a ověří hlášení, které by odešlo. Hlášení zachytí lokálně, bez sítě. Běží v CI. |
+| `scripts/check-sign-in.sh` | Ověří, kdy bootstrap schová formulář s heslem: jen s celým Google klientem v `.env` a se správcem ze školní domény. Běží v CI. |
 | `scripts/check-config.sh` | Bez spuštění stacku: ven je publikovaný jen Vchod, Brána jen na `127.0.0.1`, Brána nabízí modely Claude. Běží v CI. |
 | `scripts/check-czech-errors.sh` | Testy českých hlášek Brány (`litellm/test_czech_errors.py`) uvnitř obrazu LiteLLM z `docker-compose.yml`, bez sítě. Běží v CI. |
 | `scripts/check-gateway.sh` | Brána tak, jak ji volá Chat, jen s Bránou a Databází: rozpočty a české hlášky. Chybějící služby spustí. Běží v CI. |
@@ -136,7 +137,7 @@ checků merge nejde. Celý stack (`scripts/smoke.sh`) v CI neběží, jen lokál
 
 | Check | Co ověří | Jak dlouho |
 |---|---|---|
-| `unit` | konfigurace bez spuštění (`check-config.sh`), hesla z bootstrapu, offline `check-docs.sh`, krok „Zabezpeč SSH“ v čistém Ubuntu (`check-ssh-hardening.sh`), noční hlášení (`check-nightly.sh`) | ~1 min |
+| `unit` | konfigurace bez spuštění (`check-config.sh`), hesla z bootstrapu, offline `check-docs.sh`, krok „Zabezpeč SSH“ v čistém Ubuntu (`check-ssh-hardening.sh`), noční hlášení (`check-nightly.sh`), formulář s heslem (`check-sign-in.sh`) | ~1 min |
 | `czech-errors` | české hlášky Brány v obrazu LiteLLM (`check-czech-errors.sh`) | ~1 min |
 | `gateway` | Brána a Databáze: rozpočty a hlášky tak, jak je vidí Chat (`check-gateway.sh`) | ~1,5 min |
 | `chat-contract` | Chat bez Terminálu na prázdné databázi: bootstrap najde všechna admin API (`check-chat-contract.sh`). Jen když se změnilo něco, na čem stojí; jinak projde hned. | ~4 min |

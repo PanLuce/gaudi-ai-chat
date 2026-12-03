@@ -17,6 +17,19 @@ readonly IMAGE_MODEL="gemini-image"
 # The text models litellm/config.yaml offers and Chat shows (sorted).
 readonly EXPECTED_TEXT_MODELS="claude-haiku claude-opus claude-sonnet"
 readonly STAFF_BUDGET_USD=5
+# Only accounts of this Google Workspace domain sign in to Chat (staff only, no students).
+readonly SCHOOL_EMAIL_DOMAIN="skolagaudi.cz"
+
+# Whether Chat shows its password form: hidden only when Google sign-in is fully set up in .env and the
+# admin can sign in with Google too. Otherwise nobody, or the admin, could get in. Prints true or false.
+login_form_visible() {
+  if [ -n "${GOOGLE_CLIENT_ID:-}" ] && [ -n "${GOOGLE_CLIENT_SECRET:-}" ] \
+    && [[ "${WEBUI_ADMIN_EMAIL:-}" == *"@$SCHOOL_EMAIL_DOMAIN" ]]; then
+    echo false
+  else
+    echo true
+  fi
+}
 
 fail() { echo "✗ $*" >&2; exit 1; }
 pass() { echo "✓ $*"; }

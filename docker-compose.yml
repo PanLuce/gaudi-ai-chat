@@ -96,6 +96,14 @@ services:
       IMAGE_SIZE: 1024x1024
       # Seeds the connection on a fresh database only; afterwards scripts/bootstrap.sh keeps it in sync.
       OPENAI_API_KEY: ${OPENWEBUI_LITELLM_KEY:-}
+      # Google sign-in: the client is read only at start; empty = no Google button (docs/nasazeni.html).
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Seed a fresh database; scripts/bootstrap.sh keeps them in sync (SCHOOL_EMAIL_DOMAIN in scripts/lib.sh).
+      ENABLE_OAUTH_SIGNUP: "true"
+      OAUTH_ALLOWED_DOMAINS: skolagaudi.cz
+      OAUTH_MERGE_ACCOUNTS_BY_EMAIL: "true"
+      DEFAULT_USER_ROLE: user
       ANONYMIZED_TELEMETRY: "false"
       DO_NOT_TRACK: "true"
       SCARF_NO_ANALYTICS: "true"
