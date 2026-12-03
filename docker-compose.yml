@@ -119,7 +119,7 @@ services:
     restart: unless-stopped
 
   litellm:
-    image: ghcr.io/berriai/litellm:1.111.0
+    image: ghcr.io/berriai/litellm:1.112.1
     command: ["--config", "/app/config.yaml"]
     ports:
       - "127.0.0.1:4000:4000"
@@ -147,7 +147,7 @@ services:
     restart: unless-stopped
 
   open-terminal:
-    image: ghcr.io/open-webui/open-terminal:0.18.7
+    image: ghcr.io/open-webui/open-terminal:0.18.9
     # No published port: reachable only from the compose network as http://open-terminal:8000
     environment:
       OPEN_TERMINAL_API_KEY: ${OPEN_TERMINAL_API_KEY:?set OPEN_TERMINAL_API_KEY in .env}
