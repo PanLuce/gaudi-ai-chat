@@ -115,7 +115,7 @@ const STEPS = [
   { phase: "Příprava", title: "Co budeš potřebovat", short: "Co budeš potřebovat",
     why: "Jako před vařením: nejdřív si připravíš všechny suroviny, pak už jen postupuješ podle receptu.",
     where: "Na svém počítači a ve správci hesel.",
-    see: "Máš po ruce: přístup do administrace Gigaserveru (doména skolagaudi.cz), účet na GitHubu s přístupem k repu, klíč Anthropic z workspace openwebui s kreditem a klíč Gemini z placeného projektu.",
+    see: "Máš po ruce: školní Google účet, který smí v Google Cloud zakládat projekty, přístup do administrace Gigaserveru (doména skolagaudi.cz), účet na GitHubu s přístupem k repu, klíč Anthropic z workspace openwebui s kreditem a klíč Gemini z placeného projektu.",
     guides: [
       { label: "Anthropic: workspace openwebui a jeho klíče", url: "https://console.anthropic.com/settings/workspaces" },
       { label: "Google AI Studio: klíč pro obrázky", url: "https://aistudio.google.com/apikey" },
@@ -128,6 +128,14 @@ const STEPS = [
     guides: [
       { label: "Anthropic Console: workspaces a jejich limity", url: "https://console.anthropic.com/settings/workspaces" },
       { label: "Gemini API: billing a spend cap", url: "https://ai.google.dev/gemini-api/docs/billing" } ] },
+
+  { phase: "Příprava", title: "Založ přihlášení přes Google", short: "Přihlášení Google", manual: true,
+    why: "Jako školní průkaz u vrátnice: kolegové se do Chatu přihlásí svým školním Google účtem a žádné další heslo nepotřebují. Google Chatu řekne jen jméno, e-mail a fotku, nic z Gmailu ani Disku. Typ Internal pustí jen účty školy a Chat navíc jen adresy @skolagaudi.cz. Zabere to asi 15 minut a nic to nestojí.",
+    where: "V prohlížeči, přihlášený školním účtem, který smí v Google Cloud zakládat projekty (správce Google Workspace školy ho má vždy). Názvy v konzoli se občas mění, hledej podle smyslu. 1) console.cloud.google.com → výběr projektu nahoře → New project: název skolagaudi-ai, Organization skolagaudi.cz → Create a projekt vyber. 2) Google Auth Platform (dříve OAuth consent screen) → Get started: App name AI chat Škola Gaudi, support e-mail tvůj, Audience Internal, kontakt tvůj → Create. Scopes nepřidávej, stačí výchozí openid, email a profile. 3) Clients → Create client: typ Web application, název Open WebUI, Authorized redirect URIs přesně tyto dvě: http://localhost/oauth/google/login/callback (zkouška na počítači správce) a https://ai.skolagaudi.cz/oauth/google/login/callback → Create. 4) Client ID a Client secret ulož do správce hesel. Secret je heslo: neposílej ho e-mailem, a když stáhneš JSON, soubor pak smaž. Do .env je zapíšeš v kroku Vyplň .env.",
+    see: "V Google Auth Platform → Clients je klient Open WebUI se dvěma redirect URI. Ve správci hesel máš jeho Client ID (končí .apps.googleusercontent.com) a Client secret.",
+    guides: [
+      { label: "Google Cloud: OAuth klient pro web", url: "https://support.google.com/cloud/answer/6158849" },
+      { label: "Open WebUI: přihlášení přes SSO", url: "https://docs.openwebui.com/features/authentication-access/auth/sso/" } ] },
 
   { phase: "Server", title: "Založ účet a projekt u Hetzneru", short: "Účet a projekt",
     why: "Hetzner pronajímá počítače v datacentru v Německu. Účet je jako nájemní smlouva, projekt je složka, kam se server uloží.",
@@ -253,15 +261,18 @@ ls ~/gaudi-ai-chat/scripts ~/gaudi-ai-chat/LICENSE`,
 
   { phase: "Hesla", title: "Vyplň .env", short: "Vyplnění .env", manual: true,
     why: "Soubor .env je trezor s klíči. Nové prostředí dostane nová hesla; ta, která jsou prázdná, vygeneruje bootstrap sám.",
-    where: "Na serveru jako gaudi, sám (ne přes Claude). Příkaz sed zapíše nová hesla a adresu rovnou do souboru, nic nevypíše. V editoru nano pak vlož za rovnítko jen ANTHROPIC_API_KEY (Anthropic Console → workspace openwebui → API keys) a GEMINI_API_KEY (Google AI Studio → API keys). Ulož Ctrl+O, zavři Ctrl+X. OPENWEBUI_ADMIN_API_KEY nech prázdný.",
+    where: "Na serveru jako gaudi, sám (ne přes Claude). Příkaz sed zapíše nová hesla a adresu rovnou do souboru, nic nevypíše. Pak se příkaz zeptá na tvůj e-mail a na Client ID a Client secret z kroku Založ přihlášení přes Google; secret se při vkládání nezobrazí a neuloží se do historie. V editoru nano pak vlož za rovnítko jen ANTHROPIC_API_KEY (Anthropic Console → workspace openwebui → API keys) a GEMINI_API_KEY (Google AI Studio → API keys). Ulož Ctrl+O, zavři Ctrl+X. OPENWEBUI_ADMIN_API_KEY nech prázdný.",
     command: `cd ~/gaudi-ai-chat
 cp .env.example .env && chmod 600 .env
 sed -i -e "s|^LITELLM_MASTER_KEY=.*|LITELLM_MASTER_KEY=sk-$(openssl rand -hex 24)|" -e "s|^OPEN_TERMINAL_API_KEY=.*|OPEN_TERMINAL_API_KEY=$(openssl rand -hex 24)|" -e "s|^WEBUI_URL=.*|WEBUI_URL=https://ai.skolagaudi.cz|" -e "s|^PUBLIC_BIND_ADDRESS=.*|PUBLIC_BIND_ADDRESS=0.0.0.0|" .env
 read -r -p "Tvůj školní e-mail (správce Chatu): " ADMIN_EMAIL
 sed -i '/^WEBUI_ADMIN_EMAIL=/d' .env && printf 'WEBUI_ADMIN_EMAIL=%s\\n' "$ADMIN_EMAIL" >> .env
+read -r -p "Google Client ID: " GOOGLE_ID
+read -rs -p "Google Client secret: " GOOGLE_SECRET; echo
+sed -i '/^GOOGLE_CLIENT_\(ID\|SECRET\)=/d' .env && printf 'GOOGLE_CLIENT_ID=%s\\nGOOGLE_CLIENT_SECRET=%s\\n' "$GOOGLE_ID" "$GOOGLE_SECRET" >> .env
 nano .env
-grep -cE '^ANTHROPIC_API_KEY=sk-ant-api|^GEMINI_API_KEY=AIza|^WEBUI_ADMIN_EMAIL=.+@' .env`,
-    see: "Poslední příkaz vypíše 3: oba klíče poskytovatelů a tvůj e-mail správce jsou vyplněné. Žádná hodnota se neukáže.",
+grep -cE '^ANTHROPIC_API_KEY=sk-ant-api|^GEMINI_API_KEY=AIza|^WEBUI_ADMIN_EMAIL=.+@skolagaudi\.cz$|^GOOGLE_CLIENT_ID=.+\.apps\.googleusercontent\.com$|^GOOGLE_CLIENT_SECRET=.' .env`,
+    see: "Poslední příkaz vypíše 5: oba klíče poskytovatelů, tvůj školní e-mail správce a oba údaje Google klienta jsou vyplněné. Žádná hodnota se neukáže.",
     guides: [
       { label: "Anthropic Console: workspaces", url: "https://console.anthropic.com/settings/workspaces" },
       { label: "Google AI Studio: API keys", url: "https://aistudio.google.com/apikey" } ] },
@@ -277,10 +288,9 @@ curl --retry 10 --retry-delay 6 --retry-all-errors -sI https://ai.skolagaudi.cz/
       { label: "Caddy: automatické HTTPS", url: "https://caddyserver.com/docs/automatic-https" } ] },
 
   { phase: "Spuštění", title: "Přihlas se jako správce", short: "Správce", manual: true,
-    why: "Účet správce Chatu založil systém sám při prvním startu z tvého e-mailu a hesla v .env, takže ho nikdo jiný nepředběhne a registrace je zavřená. Pozor, hesla jsou tři různá: správce Chatu (tady), Brána (krok Podívej se do Brány) a root na serveru (jen SSH klíč).",
-    where: "V terminálu na svém počítači, sám (ne přes Claude): první příkaz ukáže heslo správce Chatu jen tobě. V prohlížeči na https://ai.skolagaudi.cz se přihlas svým e-mailem a tímto heslem. Když heslo v Chatu změníš, zapiš nové i do .env za WEBUI_ADMIN_PASSWORD=, bootstrap se jím přihlašuje.",
-    command: `ssh gaudi-ai "grep '^WEBUI_ADMIN_PASSWORD=' gaudi-ai-chat/.env | cut -d= -f2-"`,
-    see: "Přihlášení projde a vpravo dole jsi správce. V Chatu vidíš Claude Haiku jako výchozí model.",
+    why: "Účet správce Chatu založil systém sám při prvním startu z tvého e-mailu v .env, takže ho nikdo jiný nepředběhne. Přihlašuješ se k němu stejně jako kolegové, školním účtem Google: Chat ho podle e-mailu pozná a pustí tě do účtu správce. Heslo správce z .env (WEBUI_ADMIN_PASSWORD) dál používá bootstrap; formulář s heslem Chat neukazuje.",
+    where: "V prohlížeči na https://ai.skolagaudi.cz: Pokračovat přes Google a vyber svůj školní účet, ten z WEBUI_ADMIN_EMAIL. Kdyby přihlášení přes Google nefungovalo, postup, jak formulář s heslem vrátit, je v README v části Přihlášení přes Google.",
+    see: "Přihlašovací stránka má jen tlačítko Google. Přihlášení projde a vpravo dole jsi správce. V Chatu vidíš Claude Haiku jako výchozí model.",
     guides: [
       { label: "Open WebUI: proměnné prostředí (WEBUI_ADMIN_EMAIL)", url: "https://docs.openwebui.com/reference/env-configuration/#webui_admin_email" } ] },
 
@@ -289,7 +299,7 @@ curl --retry 10 --retry-delay 6 --retry-all-errors -sI https://ai.skolagaudi.cz/
     where: "Příkaz na serveru jako gaudi. Pak v prohlížeči na https://ai.skolagaudi.cz jako správce: napiš Claude Haiku „ahoj“ a tlačítkem obrázku nech nakreslit jablko. Poskytovatelé musí mít kredit.",
     command: `cd ~/gaudi-ai-chat
 scripts/smoke.sh`,
-    see: "Skript: samé ✓, žádné ✗ (když něco selže, řádek ✗ říká co). V prohlížeči: odpověď i obrázek. V Bráně (krok Podívej se do Brány → Customers) je u tvého e-mailu útrata v řádu centů.",
+    see: "Skript: samé ✓, žádné ✗ (když něco selže, řádek ✗ říká co), mezi nimi „the sign-in page offers only Google“. V prohlížeči: odpověď i obrázek. V Bráně (krok Podívej se do Brány → Customers) je u tvého e-mailu útrata v řádu centů.",
     guides: [
       { label: "LiteLLM: rozpočty uživatelů", url: "https://docs.litellm.ai/docs/proxy/users" } ] },
 
@@ -333,9 +343,9 @@ scripts/nightly.sh alert-test`,
       { label: "ssh: dokumentace", url: "https://man.openbsd.org/ssh" } ] },
 
   { phase: "Předání", title: "Předej chat lidem", short: "Předání",
-    why: "Až kontrola svítí zeleně, otevřeš dveře. Registrace je zavřená (nikdo cizí se nepřihlásí), proto účty zakládáš ty. Přihlášení školním účtem Google přijde později.",
-    where: "V Chatu na https://ai.skolagaudi.cz: Administrace → Uživatelé → Přehled → + (Přidat uživatele). Vyplň jméno, školní e-mail a heslo, role uživatel. Kolegovi pošli adresu a heslo zvlášť, třeba e-mail a SMS; heslo si pak změní v Nastavení → Účet.",
-    see: "Kolega se přihlásí, píše s Claude Haiku a v Bráně se mu počítá útrata.",
+    why: "Až kontrola svítí zeleně, otevřeš dveře. Účty nezakládáš: kolega se přihlásí školním účtem Google a Chat mu účet založí sám, rovnou bez schvalování. Účty mimo @skolagaudi.cz Chat nepustí.",
+    where: "Nejdřív sám v anonymním okně prohlížeče na https://ai.skolagaudi.cz: Pokračovat přes Google se soukromým účtem (třeba Gmail) přihlášení neprojde. Pak kolegům pošli adresu https://ai.skolagaudi.cz a vzkaz: Pokračovat přes Google, školní účet.",
+    see: "Soukromý účet Chat nepustí. Kolega se přihlásí přes Google, píše s Claude Haiku a v Bráně se mu počítá útrata.",
     guides: [
       { label: "Open WebUI: dokumentace", url: "https://docs.openwebui.com/" } ] },
 

@@ -4,7 +4,6 @@
 # Exit code is non-zero on the first failing check.
 set -euo pipefail
 . "$(dirname "$0")/test-lib.sh"
-
 readonly TERMINAL_ID="open-terminal"
 readonly TERMINAL_COMMAND='{"command":"echo smoke-terminal-ok"}'
 
@@ -76,12 +75,34 @@ assert_blocked_by_budget() {
   assert_personal_budget_message "$response" "$email"
 }
 
+# Only school accounts sign in with Google, straight in as staff (no approval); the admin gets into
+# the same account by e-mail. The password form is hidden exactly when bootstrap says it should be.
+check_sign_in_with_school_google() {
+  local oauth role public
+  oauth=$(openwebui_admin GET /api/v1/auths/admin/config/oauth)
+  jq -e --arg d "$SCHOOL_EMAIL_DOMAIN" '.ENABLE_OAUTH_SIGNUP and .OAUTH_MERGE_ACCOUNTS_BY_EMAIL and .OAUTH_ALLOWED_DOMAINS == $d' \
+    <<<"$oauth" >/dev/null || fail "Google sign-in is not limited to @$SCHOOL_EMAIL_DOMAIN: $(jq -c '{ENABLE_OAUTH_SIGNUP, OAUTH_MERGE_ACCOUNTS_BY_EMAIL, OAUTH_ALLOWED_DOMAINS}' <<<"$oauth")"
+  role=$(openwebui_admin GET /api/v1/auths/admin/config | jq -r .DEFAULT_USER_ROLE)
+  [ "$role" = user ] || fail "new people from Google get role $role, expected user"
+  pass "Google sign-in lets in only @$SCHOOL_EMAIL_DOMAIN, straight in as staff"
+  public=$(curl -sS --max-time 10 "$OPENWEBUI_URL/api/config")
+  if [ "$(login_form_visible)" = false ]; then
+    jq -e '.oauth.providers.google and (.features.enable_login_form | not)' <<<"$public" >/dev/null \
+      || fail "the sign-in page should show only Google: $(jq -c '{oauth, login_form: .features.enable_login_form}' <<<"$public")"
+    pass "the sign-in page offers only Google"
+  else
+    jq -e '.features.enable_login_form' <<<"$public" >/dev/null || fail "the password form is hidden although Google sign-in is not set up"
+    pass "the sign-in page keeps the password form (Google sign-in not set up in .env)"
+  fi
+}
+
 run_free_checks() {
   check_all_services_healthy
   check_openwebui_is_served_through_caddy
   check_websocket_passes_through_caddy
   check_admin_runs_commands_in_the_terminal
   check_staff_member
+  check_sign_in_with_school_google
 }
 
 main() {
