@@ -66,7 +66,7 @@ services:
     logging: *default-logging
 
   open-webui:
-    image: ghcr.io/open-webui/open-webui:v0.13.5
+    image: ghcr.io/open-webui/open-webui:v0.14.0
     # No published port: people reach it only through caddy (http://open-webui:8080).
     environment:
       DATABASE_URL: postgresql://openwebui:${OPENWEBUI_DB_PASSWORD:?run scripts/bootstrap.sh}@postgres:5432/openwebui
@@ -127,7 +127,7 @@ services:
     restart: unless-stopped
 
   litellm:
-    image: ghcr.io/berriai/litellm:1.111.0
+    image: ghcr.io/berriai/litellm:1.113.1
     command: ["--config", "/app/config.yaml"]
     ports:
       - "127.0.0.1:4000:4000"
@@ -155,7 +155,7 @@ services:
     restart: unless-stopped
 
   open-terminal:
-    image: ghcr.io/open-webui/open-terminal:0.18.7
+    image: ghcr.io/open-webui/open-terminal:0.19.0
     # No published port: reachable only from the compose network as http://open-terminal:8000
     environment:
       OPEN_TERMINAL_API_KEY: ${OPEN_TERMINAL_API_KEY:?set OPEN_TERMINAL_API_KEY in .env}
