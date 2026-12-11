@@ -30,6 +30,7 @@ REPORTS=""
 PING_ENV=""
 OFF_ENV=""
 REBOOT_FILE=""
+COPY_RECORDER="" # stands in for offsite.sh and leaves $WORK/copied behind when the night ran it
 
 start_listener() {
   python3 -c "$LISTENER" "$REPORTS" > "$WORK/port" &
@@ -48,6 +49,9 @@ prepare_work_dir() {
   OFF_ENV="$WORK/off.env"
   printf 'NIGHTLY_PING_URL=http://127.0.0.1:%s%s\n' "$(cat "$WORK/port")" "$PING_PATH" > "$PING_ENV"
   printf 'NIGHTLY_PING_URL=\n' > "$OFF_ENV"
+  COPY_RECORDER="$WORK/record-copy"
+  printf '#!/bin/sh\ntouch %q\n' "$WORK/copied" > "$COPY_RECORDER"
+  chmod +x "$COPY_RECORDER"
 }
 
 # Creates the file with its last change <days> ago (plus an hour, so a whole day has passed).
@@ -60,13 +64,13 @@ file_changed_days_ago() {
 # wanted), and nightly.sh first saw it <REBOOT_SEEN_DAYS> ago (empty: never). apt rewrites the file with every
 # update that wants a restart, so only nightly.sh's own memory says how long the restart has waited.
 set_up_the_server() {
-  rm -rf "$REBOOT_FILE" "$WORK/state"
+  rm -rf "$REBOOT_FILE" "$WORK/state" "$WORK/copied"
   mkdir -p "$WORK/state"
   [ -z "${REBOOT_WANTED_DAYS-1}" ] || file_changed_days_ago "$REBOOT_FILE" "${REBOOT_WANTED_DAYS:-1}"
   [ -z "${REBOOT_SEEN_DAYS:-}" ] || file_changed_days_ago "$WORK/state/reboot-pending-since" "$REBOOT_SEEN_DAYS"
 }
 
-# A healthy night: the backup works, the disk has room, a reboot waits only since yesterday (set_up_the_server).
+# A healthy night: the backup works, the copy reaches Google Drive, the disk has room, a reboot waits only since yesterday (set_up_the_server).
 # Arguments are env assignments that change it, then optionally "--" and the arguments of nightly.sh.
 report_of_a_night() {
   local assignments=() arguments=()
@@ -83,7 +87,7 @@ night_on_the_server() {
   local assignments=() arguments=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do assignments+=("$1"); shift; done
   [ $# -eq 0 ] || { shift; arguments=("$@"); }
-  env GAUDI_ENV_FILE="$PING_ENV" NIGHTLY_BACKUP_COMMAND=true NIGHTLY_REBOOT_FILE="$REBOOT_FILE" NIGHTLY_MIN_FREE_GB=0 \
+  env GAUDI_ENV_FILE="$PING_ENV" NIGHTLY_BACKUP_COMMAND=true NIGHTLY_OFFSITE_COMMAND=true NIGHTLY_REBOOT_FILE="$REBOOT_FILE" NIGHTLY_MIN_FREE_GB=0 \
     NIGHTLY_STATE_DIR="$WORK/state" "${assignments[@]+"${assignments[@]}"}" "$NIGHTLY" "${arguments[@]+"${arguments[@]}"}" \
     > "$WORK/output" 2>&1 || true
 }
@@ -99,11 +103,23 @@ expect_report() {
 }
 
 check_healthy_night() {
-  expect_report "healthy night" "$(report_of_a_night)" "$PING_PATH" "Záloha hotová"
+  local report
+  report=$(report_of_a_night NIGHTLY_OFFSITE_COMMAND="$COPY_RECORDER")
+  [ -e "$WORK/copied" ] || fail "healthy night: nightly.sh did not copy the backup to Google Drive"
+  expect_report "healthy night, backup copied to Google Drive" "$report" "$PING_PATH" "Záloha hotová a na Google Drive"
 }
 
+# No new backup, so nothing new to copy: the report names only the backup, the one thing that broke.
 check_failed_backup() {
-  expect_report "backup failed" "$(report_of_a_night NIGHTLY_BACKUP_COMMAND=false)" "$PING_PATH/fail" "záloha selhala"
+  local report
+  report=$(report_of_a_night NIGHTLY_BACKUP_COMMAND=false NIGHTLY_OFFSITE_COMMAND="$COPY_RECORDER")
+  [ ! -e "$WORK/copied" ] || fail "backup failed: nightly.sh still copied to Google Drive"
+  expect_report "backup failed, no copy to Google Drive" "$report" "$PING_PATH/fail" "záloha selhala"
+}
+
+check_failed_drive_copy() {
+  expect_report "copy to Google Drive failed" "$(report_of_a_night NIGHTLY_OFFSITE_COMMAND=false)" "$PING_PATH/fail" \
+    "Kopie zálohy na Google Drive selhala"
 }
 
 check_low_disk() {
@@ -142,6 +158,7 @@ main() {
   prepare_work_dir
   check_healthy_night
   check_failed_backup
+  check_failed_drive_copy
   check_low_disk
   check_reboot_waiting_too_long
   check_reboot_done_then_new_update
