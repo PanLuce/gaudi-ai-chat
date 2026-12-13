@@ -180,8 +180,8 @@ index; bez `cache/`) do `backups/<čas>/` (jen pro vlastníka, mimo git). Chat s
 každou noc ve 2:30 UTC z cronu přes `scripts/nightly.sh`, log je v `backups/backup.log`. `.env` v záloze není — kopie patří do správce hesel.
 
 Hned po záloze ji noční běh zkopíruje zašifrovanou na Google Drive (viz níže), takže přežije i ztrátu serveru.
-**Obnova je na serveru zatím nevyzkoušená.** Průvodce (krok Zapni noční zálohu) proto doporučuje ji při nasazení
-zkusit, dokud v Chatu nejsou data lidí: `scripts/backup.sh`, `scripts/restore.sh` na nejnovější zálohu, `scripts/smoke.sh`.
+Průvodce (krok Zapni kopii na Google Drive) doporučuje při nasazení, dokud v Chatu nejsou data lidí, vyzkoušet obnovu
+z Google Drive: `scripts/offsite.sh download` nejnovější zálohy z `scripts/offsite.sh list`, `scripts/restore.sh` na ni a `scripts/smoke.sh`.
 
 ### Hlídání
 
