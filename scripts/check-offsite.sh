@@ -44,6 +44,32 @@ assert_rclone_gets_the_settings() (
   pass "rclone gets the shared drive, the robot's key and the encryption password from .env"
 )
 
+# A new shared drive has no backup folder yet. The same encrypted remote, over a local folder instead of Google
+# Drive, starts empty: the first upload must create the folder rather than fail at listing it.
+assert_first_upload_creates_the_folder() (
+  local work name settings status
+  work=$(mktemp -d)
+  on_exit_cleanup rm -rf "$work"
+  trap run_cleanup EXIT # this subshell's own cleanups, the rclone settings file among them
+  printf '{}' > "$work/key.json"
+  OFFSITE_DRIVE_ID="$TAG-drive" OFFSITE_SERVICE_ACCOUNT_FILE="$work/key.json" OFFSITE_ENCRYPTION_PASSWORD=$(openssl rand -hex 24)
+  BACKUP_ROOT="$work"
+  name="20261112T023000Z"
+  mkdir "$work/$name"
+  head -c 1000 /dev/urandom > "$work/$name/openwebui.dump"
+  open_rclone_settings
+  settings=$(grep -v '^RCLONE_CONFIG_OFFSITE_REMOTE=' "$RCLONE_ENV_FILE")
+  printf '%s\nRCLONE_CONFIG_OFFSITE_REMOTE=/backups/empty-drive/openwebui-backups\n' "$settings" > "$RCLONE_ENV_FILE"
+  # Run with errexit, as offsite.sh runs it: behind "||" bash would ignore set -e inside upload and hide the failure.
+  set +e
+  (set -e; upload) > "$work/upload.log" 2>&1
+  status=$?
+  set -e
+  [ "$status" = 0 ] || fail "the first upload to an empty shared drive fails: $(xargs < "$work/upload.log")"
+  grep -qx "$name" <<<"$(offsite_backups)" || fail "after the first upload, $name is not on the empty shared drive"
+  pass "the first upload to an empty shared drive creates the backup folder"
+)
+
 # On Drive, folders are kept by their name: the newest 30 finished backups stay, a crashed upload
 # (.partial) and the check's own smoke folders are never counted as backups.
 assert_old_backups_are_chosen_by_name() {
@@ -102,6 +128,7 @@ main_check() {
   load_env
   assert_missing_setting_is_named
   assert_rclone_gets_the_settings
+  assert_first_upload_creates_the_folder
   assert_old_backups_are_chosen_by_name
   assert_download_refuses_bad_names
   if ! drive_is_set_up; then

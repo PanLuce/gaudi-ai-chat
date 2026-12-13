@@ -16,7 +16,7 @@ RCLONE_ENV_FILE=""
 require_offsite_settings() {
   local name
   for name in OFFSITE_DRIVE_ID OFFSITE_SERVICE_ACCOUNT_FILE OFFSITE_ENCRYPTION_PASSWORD; do
-    [ -n "${!name:-}" ] || fail "add $name= to .env (docs/nasazeni.html, step Zálohy mimo server)"
+    [ -n "${!name:-}" ] || fail "add $name= to .env (docs/nasazeni.html, step Zapni kopii na Google Drive)"
   done
   case "$OFFSITE_SERVICE_ACCOUNT_FILE" in /*) ;; *) fail "OFFSITE_SERVICE_ACCOUNT_FILE must be a full path starting with /" ;; esac
   [ -r "$OFFSITE_SERVICE_ACCOUNT_FILE" ] || fail "cannot read the Drive key OFFSITE_SERVICE_ACCOUNT_FILE=$OFFSITE_SERVICE_ACCOUNT_FILE"
@@ -98,6 +98,8 @@ upload() {
   local name on_drive
   name=$(newest_local_backup)
   [ -n "$name" ] || fail "no backup in $BACKUP_ROOT to copy (run scripts/backup.sh first)"
+  # A new shared drive has no backup folder yet, and listing a missing folder fails; mkdir keeps an existing one.
+  offsite_rclone mkdir offsite: || fail "could not create the backup folder on Google Drive"
   on_drive=$(offsite_backups)
   if grep -qx "$name" <<<"$on_drive"; then
     info "backup $name is already on Google Drive"

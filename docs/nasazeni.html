@@ -172,7 +172,7 @@ cat ~/.ssh/id_ed25519.pub`,
   { phase: "Server", title: "Pojmenuj server ve svém počítači", short: "Jméno v počítači",
     why: "Místo pamatování IP adresy dáš serveru přezdívku. Pak stačí psát ssh gaudi-ai.",
     where: "V terminálu na svém počítači. Příkaz se zeptá na IP adresu serveru; najdeš ji v Hetzner Cloud Console → Servers → gaudi-ai (Public IP).",
-    command: `read -r -p "IP adresa serveru: " SERVER_IP
+    command: `printf 'IP adresa serveru: '; read -r SERVER_IP
 grep -q '^Host gaudi-ai$' ~/.ssh/config 2>/dev/null || printf 'Host gaudi-ai\\n  HostName %s\\n  User gaudi\\nHost gaudi-ai-root\\n  HostName %s\\n  User root\\n' "$SERVER_IP" "$SERVER_IP" >> ~/.ssh/config
 ssh -o StrictHostKeyChecking=accept-new gaudi-ai-root 'hostname'`,
     see: "Vypíše gaudi-ai. Spuštěný podruhé alias nezdvojí.",
@@ -313,8 +313,8 @@ ssh -N -L 4000:127.0.0.1:4000 gaudi-ai`,
       { label: "ssh: volba -L (tunel)", url: "https://man.openbsd.org/ssh" } ] },
 
   { phase: "Zálohy", title: "Zapni noční zálohu", short: "Noční záloha",
-    why: "Záloha je fotka všech dat. Každou noc se udělá nová a drží se posledních 14. Chat se na ni asi na 15 sekund zastaví, proto ve 2:30 času serveru (UTC, v Praze 3:30 nebo 4:30). Zálohy zatím leží jen na serveru: když zmizí server, zmizí i ony. Kopie na Google Drive je připravená, ale vypnutá, dokud ji neověříme proti skutečnému Drive (issue #8). Pozor: obnova ze zálohy je na serveru zatím nevyzkoušená.",
-    where: "Na serveru jako gaudi. Druhý příkaz zapíše noční běh do crontabu: scripts/nightly.sh udělá zálohu a zkontroluje místo na disku a čekající restart (hlášení o tom zapneš v dalším kroku). Starší řádek se zálohou nahradí, takže tam je vždy jen jednou. Doporučení (nepovinné): dokud v Chatu nejsou data lidí, vyzkoušej obnovu: cd ~/gaudi-ai-chat && scripts/backup.sh && scripts/restore.sh \"$(ls -td backups/*/ | head -1)\" && scripts/smoke.sh. Na dotaz napiš RESTORE. Obnova vrátí stav z té zálohy; když smoke.sh skončí samými ✓, zálohy umíš obnovit.",
+    why: "Záloha je fotka všech dat. Každou noc se udělá nová a drží se posledních 14. Chat se na ni asi na 15 sekund zastaví, proto ve 2:30 času serveru (UTC, v Praze 3:30 nebo 4:30). Hned po ní se zašifrovaná kopie nahraje na Google Drive školy (nastavíš v dalších dvou krocích), takže zálohy přežijí i ztrátu serveru.",
+    where: "Na serveru jako gaudi. Druhý příkaz zapíše noční běh do crontabu: scripts/nightly.sh udělá zálohu, zkopíruje ji na Google Drive a zkontroluje místo na disku a čekající restart (hlášení o tom zapneš v kroku Zapni hlídání). Starší řádek se zálohou nahradí, takže tam je vždy jen jednou.",
     command: `cd ~/gaudi-ai-chat && mkdir -p backups && scripts/backup.sh
 line='30 2 * * * cd /home/gaudi/gaudi-ai-chat && scripts/nightly.sh >> backups/backup.log 2>&1'; (crontab -l 2>/dev/null | grep -vE 'scripts/(backup|nightly)\\.sh'; echo "$line") | crontab -
 crontab -l`,
@@ -322,8 +322,34 @@ crontab -l`,
     guides: [
       { label: "crontab: formát řádku", url: "https://manpages.ubuntu.com/manpages/noble/en/man5/crontab.5.html" } ] },
 
+  { phase: "Zálohy", title: "Založ zálohy na Google Drive", short: "Disk a robot", manual: true,
+    why: "Kdyby server zmizel, zmizí i zálohy na něm. Každá noční záloha se proto zašifrovaná nahraje na sdílený disk školy a drží se posledních 30. Zapisuje tam robot (servisní účet), ne člověk, takže kopie přežijí i odchod kohokoli ze školy. Tady robota a disk založíš, v dalším kroku kopii zapneš.",
+    where: "V prohlížeči, přihlášený jako správce Google Workspace školy. Nejdřív klíč robota, protože ten může Google zakázat; ať to víš, než cokoli dalšího založíš. 1) console.cloud.google.com → projekt skolagaudi-ai (z kroku Založ přihlášení přes Google) → APIs & Services → Library → Google Drive API → Enable. 2) IAM & Admin → Service Accounts → Create service account: název drive-backup, žádné role → Done. 3) U nového účtu Keys → Add key → Create new key → JSON; stažený soubor přejmenuj na drive-backup.json a nech ho ve Stažených souborech. Když Google napíše, že klíče zakazuje politika iam.disableServiceAccountKeyCreation: IAM & Admin → Organization Policies → Disable service account key creation → Manage policy → Override parent's policy → pravidlo Off, a to jen v projektu skolagaudi-ai, ne v celé organizaci (potřebuješ roli Organization Policy Administrator); pak bod 3 zopakuj. Záložní cesta, když klíč nejde vytvořit ani tak: tenhle i další krok přeskoč, zálohy zůstanou jen na serveru (noční hlášení bude hlásit, že kopie na Google Drive selhala) a založ issue na kopii přes vyhrazený účet školy (např. zalohy@skolagaudi.cz) přihlášený do rclone přes OAuth; ta potřebuje nové ADR a kód pro ni zatím není. 4) drive.google.com → Sdílené disky → Nový: AI chat – zálohy → Spravovat členy: e-mail robota (končí na iam.gserviceaccount.com, najdeš ho u servisního účtu) jako Správce obsahu, bez upozornění. 5) ID sdíleného disku je konec adresy disku v prohlížeči (za /folders/). Pak v terminálu na svém počítači, sám (ne přes Claude): příkazy přenesou klíč na server a nechají ho číst jen uživateli gaudi. Klíč ve Stažených souborech zatím nech, do správce hesel ho uložíš v kroku Ulož .env do správce hesel.",
+    command: `ssh gaudi-ai 'mkdir -p -m 700 gaudi-ai-chat/secrets'
+scp ~/Downloads/drive-backup.json gaudi-ai:gaudi-ai-chat/secrets/drive-backup.json
+ssh gaudi-ai 'chmod 600 gaudi-ai-chat/secrets/drive-backup.json && ls -l gaudi-ai-chat/secrets/drive-backup.json'`,
+    see: "V Google Cloud je servisní účet drive-backup s klíčem a na sdíleném disku AI chat – zálohy je jeho e-mail jako Správce obsahu. ID disku máš poznamenané. Poslední příkaz ukáže řádek, který začíná -rw------- a končí drive-backup.json.",
+    guides: [
+      { label: "Google Workspace: sdílený disk", url: "https://support.google.com/a/users/answer/7212025" },
+      { label: "Google Cloud: servisní účet", url: "https://cloud.google.com/iam/docs/service-accounts-create" },
+      { label: "Google Cloud: klíč servisního účtu", url: "https://cloud.google.com/iam/docs/keys-create-delete" },
+      { label: "Google Cloud: výjimka z politiky organizace", url: "https://cloud.google.com/resource-manager/docs/organization-policy/creating-managing-policies" } ] },
+
+  { phase: "Zálohy", title: "Zapni kopii na Google Drive", short: "Kopie na Drive", manual: true,
+    why: "Od teď se každá noční záloha hned po dokončení nahraje zašifrovaná na sdílený disk. Google ani nikdo s přístupem k disku zálohy nepřečte: heslo k šifře (OFFSITE_ENCRYPTION_PASSWORD, vygeneroval ho bootstrap) je jen v .env a bez něj se ze zálohy na Drive nic neobnoví.",
+    where: "Na serveru jako gaudi, sám (ne přes Claude), protože se příkaz ptá. Na dotaz vlož ID sdíleného disku z předchozího kroku. Doporučení (nepovinné): dokud v Chatu nejsou data lidí, vyzkoušej obnovu nejnovější zálohy z Drive, ať víš, že kopie je opravdu záloha: name=$(scripts/offsite.sh list | grep -xE '[0-9]{8}T[0-9]{6}Z' | tail -1) && BACKUP_ROOT=$HOME/obnova-z-drive scripts/offsite.sh download \"$name\" && scripts/restore.sh \"$HOME/obnova-z-drive/$name\" && scripts/smoke.sh && rm -rf \"$HOME/obnova-z-drive\". Na dotaz napiš RESTORE. Když smoke.sh skončí samými ✓, umíš obnovit data i po ztrátě serveru.",
+    command: `cd ~/gaudi-ai-chat
+sed -i '/^OFFSITE_SERVICE_ACCOUNT_FILE=/d' .env && printf 'OFFSITE_SERVICE_ACCOUNT_FILE=%s\\n' "$HOME/gaudi-ai-chat/secrets/drive-backup.json" >> .env
+read -r -p "ID sdíleného disku: " DRIVE_ID
+sed -i '/^OFFSITE_DRIVE_ID=/d' .env && printf 'OFFSITE_DRIVE_ID=%s\\n' "$DRIVE_ID" >> .env
+scripts/offsite.sh upload && scripts/offsite.sh list`,
+    see: "„✓ backup … is on Google Drive“ a „✓ newest on Google Drive: …, 0 h ago“. Na sdíleném disku AI chat – zálohy je složka openwebui-backups se zašifrovanými jmény.",
+    guides: [
+      { label: "rclone: Google Drive se servisním účtem", url: "https://rclone.org/drive/#service-account-support" },
+      { label: "rclone: šifrování (crypt)", url: "https://rclone.org/crypt/" } ] },
+
   { phase: "Zálohy", title: "Zapni hlídání", short: "Hlídání", manual: true,
-    why: "Jako hlásič kouře: mlčí, dokud je vše v pořádku, a ozve se, když ne. Server každou noc po záloze pošle hlášení na Healthchecks.io. Když hlásí potíž (záloha selhala, na disku zbývá méně než 20 GB, restart čeká déle než 7 dní) nebo vůbec nedorazí (server stojí), přijde e-mail tobě i druhému člověku ze školy. UptimeRobot každých 5 minut zkouší, jestli Chat odpovídá, a když ne, pošle e-mail také. Obě služby jsou zdarma, i pro školu.",
+    why: "Jako hlásič kouře: mlčí, dokud je vše v pořádku, a ozve se, když ne. Server každou noc po záloze pošle hlášení na Healthchecks.io. Když hlásí potíž (záloha nebo kopie na Google Drive selhala, na disku zbývá méně než 20 GB, restart čeká déle než 7 dní) nebo vůbec nedorazí (server stojí), přijde e-mail tobě i druhému člověku ze školy. UptimeRobot každých 5 minut zkouší, jestli Chat odpovídá, a když ne, pošle e-mail také. Obě služby jsou zdarma, i pro školu.",
     where: "1) V prohlížeči na healthchecks.io: Sign Up (školní e-mail) → Add Check, jméno gaudi-ai noční, Period 1 day, Grace 3 hours → zkopíruj Ping URL (začíná hc-ping.com/). V Integrations přidej e-mail druhého člověka a zapni ho u checku. 2) Na serveru jako gaudi, sám (ne přes Claude): read se zeptá na Ping URL, vlož ji a dej Enter. Při vkládání se nic nezobrazí; adresa se nevypíše ani neuloží do historie. 3) V prohlížeči na uptimerobot.com: Sign Up → New Monitor, typ HTTP(s), URL https://ai.skolagaudi.cz/health, interval 5 minut; v Alert Contacts přidej druhého člověka a zaškrtni ho u monitoru.",
     command: `cd ~/gaudi-ai-chat
 read -rs -p "Ping URL z Healthchecks.io: " PING_URL; echo
@@ -335,10 +361,11 @@ scripts/nightly.sh alert-test`,
       { label: "UptimeRobot: nápověda", url: "https://help.uptimerobot.com/en/" } ] },
 
   { phase: "Zálohy", title: "Ulož .env do správce hesel", short: "Uložení .env", manual: true,
-    why: "Záloha bez klíčů je trezor bez klíče. .env v záloze záměrně není, takže jeho kopie musí být ve správci hesel. Proto až teď, kdy je .env úplný.",
-    where: "V terminálu na svém počítači, sám (ne přes Claude). Příkaz jen ukáže obsah souboru ze serveru, nic neukládá. Výpis zkopíruj do správce hesel jako bezpečnou poznámku a pak okno terminálu vyčisti (Cmd+K nebo příkaz clear).",
-    command: `ssh gaudi-ai 'cat gaudi-ai-chat/.env'`,
-    see: "Ve správci hesel je záznam gaudi-ai .env.",
+    why: "Záloha bez klíčů je trezor bez klíče. .env (s heslem k šifře záloh na Drive) ani klíč robota v záloze záměrně nejsou, takže jejich kopie musí být ve správci hesel. Proto až teď, kdy .env obsahuje i nastavení Drive.",
+    where: "V terminálu na svém počítači, sám (ne přes Claude). Příkaz jen ukáže obsah souboru ze serveru, nic neukládá. Výpis zkopíruj do správce hesel jako bezpečnou poznámku a pak okno terminálu vyčisti (Cmd+K nebo příkaz clear). Do stejného záznamu přilož soubor drive-backup.json ze složky Stažené soubory. Druhý příkaz počká na tvůj Enter a teprve pak klíč z počítače smaže.",
+    command: `ssh gaudi-ai 'cat gaudi-ai-chat/.env'
+printf 'Je .env i drive-backup.json ve správci hesel? Enter smaže klíč z tohoto počítače: '; read -r && rm ~/Downloads/drive-backup.json`,
+    see: "Ve správci hesel je záznam gaudi-ai .env s přílohou drive-backup.json. Na tvém počítači klíč robota už není.",
     guides: [
       { label: "ssh: dokumentace", url: "https://man.openbsd.org/ssh" } ] },
 

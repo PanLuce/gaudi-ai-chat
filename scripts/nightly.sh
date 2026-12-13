@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# The nightly cron job: backs up, checks what needs a person, and reports once to Healthchecks.io.
+# The nightly cron job: backs up, copies the backup to Google Drive, checks what needs a person, and reports
+# once to Healthchecks.io.
 # The report is a success, or /fail with the reasons in Czech, which Healthchecks.io e-mails to the people
 # on its check. When no report arrives (server down, cron stopped), it e-mails them too.
-# Usage: scripts/nightly.sh             → backup, checks, report (cron, 2:30 UTC, log in backups/backup.log)
+# Usage: scripts/nightly.sh             → backup, copy to Drive, checks, report (cron, 2:30 UTC, log in backups/backup.log)
 #        scripts/nightly.sh alert-test  → a /fail report "Zkouška upozornění", to see that the e-mail arrives
 # NIGHTLY_PING_URL in .env is the check's ping URL (docs/nasazeni.html, step Zapni hlídání); empty: monitoring off.
 set -euo pipefail
@@ -10,6 +11,7 @@ set -euo pipefail
 
 # The server's values. check-nightly.sh changes them to cover each case.
 readonly BACKUP_COMMAND="${NIGHTLY_BACKUP_COMMAND:-$REPO_ROOT/scripts/backup.sh}"
+readonly OFFSITE_COMMAND="${NIGHTLY_OFFSITE_COMMAND:-$REPO_ROOT/scripts/offsite.sh}"
 readonly REBOOT_FILE="${NIGHTLY_REBOOT_FILE:-/var/run/reboot-required}"
 readonly MIN_FREE_GB="${NIGHTLY_MIN_FREE_GB:-20}"
 readonly STATE_DIR="${NIGHTLY_STATE_DIR:-$REPO_ROOT/backups}"
@@ -21,9 +23,14 @@ add_reason() { REASONS+="$1"$'\n'; }
 
 free_gb() { df -Pk / | awk 'NR == 2 { print int($4 / 1048576) }'; }
 
-# A failed backup is a reason, not the end of the run: the other checks and the report still happen.
+# A failed backup or copy is a reason, not the end of the run: the other checks and the report still happen.
+# Without a new backup there is nothing new to copy, so only the backup is reported.
 back_up() {
-  "$BACKUP_COMMAND" || add_reason "Noční záloha selhala, příčina je na serveru v ~/gaudi-ai-chat/backups/backup.log."
+  if ! "$BACKUP_COMMAND"; then
+    add_reason "Noční záloha selhala, příčina je na serveru v ~/gaudi-ai-chat/backups/backup.log."
+  elif ! "$OFFSITE_COMMAND" upload; then
+    add_reason "Kopie zálohy na Google Drive selhala, příčina je na serveru v ~/gaudi-ai-chat/backups/backup.log."
+  fi
 }
 
 check_free_disk() {
@@ -68,7 +75,7 @@ run_the_night() {
   if ! monitoring_on; then
     info "monitoring off (NIGHTLY_PING_URL is empty in .env): nothing reported"
   elif [ -z "$REASONS" ]; then
-    report "" "Záloha hotová, na disku zbývá $(free_gb) GB."
+    report "" "Záloha hotová a na Google Drive, na disku zbývá $(free_gb) GB."
   else
     report /fail "$REASONS"
   fi

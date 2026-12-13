@@ -100,6 +100,12 @@ guide.STEPS.forEach((step, index) => {
     failed = true; console.error(`✗ step ${index + 1} (${step.title}): handles .env but is not a manual step`);
   }
 });
+// The admin's Mac runs zsh, where read -p reads from a coprocess and fails: a prompt there is printed with printf.
+guide.STEPS.forEach((step, index) => {
+  if (/na svém počítači/.test(step.where || "") && /\bread [^\n]*-p\b/.test(step.command || "")) {
+    failed = true; console.error(`✗ step ${index + 1} (${step.title}): read -p on the admin's computer fails in zsh`);
+  }
+});
 guide.STEPS.forEach((step, index) => {
   const prompt = guide.promptFor(step, index);
   const required = [step.title, step.see, "gaudi-ai", "Nikdy nevypisuj"].concat(step.command ? [step.command] : []);
@@ -240,7 +246,7 @@ else {
   const step = guide.STEPS[index];
   const text = JSON.stringify(step);
   const command = step.command || "";
-  if (index !== at("Zapni noční zálohu") + 1) report("the step Zapni hlídání does not follow Zapni noční zálohu");
+  if (index !== at("Zapni kopii na Google Drive") + 1) report("the step Zapni hlídání does not follow Zapni kopii na Google Drive");
   if (!/read -rs [^\n]*\n[^]*NIGHTLY_PING_URL/.test(command)) report("the step does not read the ping URL into .env without showing it (read -rs, then NIGHTLY_PING_URL)");
   if (!/scripts\/nightly\.sh alert-test/.test(command)) report("the step sends no test alert (scripts/nightly.sh alert-test)");
   if (!/healthchecks\.io/i.test(text)) report("the step does not set up Healthchecks.io");
@@ -365,24 +371,51 @@ JS
   pass "docs/prehled.html: the person who asks stands before the picture; the lead counts only the system's parts"
 }
 
-# The copy on Google Drive is off until it is verified against the real Drive (#8, ADR 0003): the nightly
-# backup stays on the server, and the guide says so, with the commands for a trial restore.
-check_guide_backup_stays_on_server() {
-  run_guide_check "docs/nasazeni.html: the backup does not stay on the server" <<'JS'
+# Each nightly backup is copied, encrypted, to the school's shared drive (#8, ADR 0003). Two steps, one machine
+# each: in the browser and on the admin's computer the robot gets its key (first, because Google may forbid it, so the
+# way out is known before anything else exists) and the shared drive; on the server .env gets the Drive settings.
+# A trial restore of the newest backup on Drive proves the copy is a backup, not just files.
+check_guide_copies_backup_to_drive() {
+  run_guide_check "docs/nasazeni.html: the backup does not reach Google Drive" <<'JS'
 let failed = false;
 const report = (message) => { failed = true; console.error(`✗ ${message}`); };
-const nightly = guide.STEPS.find((step) => step.title === "Zapni noční zálohu");
+const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
+const text = (step) => [step.why, step.where, step.see].join(" ");
+const nightly = guide.STEPS[at("Zapni noční zálohu")];
 if (!nightly || !/^line='[^']*scripts\/nightly\.sh[^']*'/m.test(nightly.command || "")) report("no nightly crontab line with scripts/nightly.sh");
-guide.STEPS.forEach((step, index) => {
-  if (/scripts\/offsite\.sh/.test(step.command || "")) report(`step ${index + 1} (${step.title}): runs scripts/offsite.sh, which is off (#8)`);
-});
-const text = nightly ? [nightly.why, nightly.where, nightly.see].join(" ") : "";
-if (!/obnova[^.]*nevyzkoušen/i.test(text) || !/scripts\/restore\.sh/.test(text)) {
-  report("the nightly backup step does not warn that restore is untried, with the scripts/restore.sh commands");
+if (nightly && /vypnut|nevyzkoušen/.test(text(nightly))) report("Zapni noční zálohu still says the Drive copy is off or restore is untried");
+const prepare = guide.STEPS[at("Založ zálohy na Google Drive")];
+const enable = guide.STEPS[at("Zapni kopii na Google Drive")];
+if (!prepare || !enable) report("no steps Založ zálohy na Google Drive and Zapni kopii na Google Drive");
+else {
+  if (at("Založ zálohy na Google Drive") !== at("Zapni noční zálohu") + 1 || at("Zapni kopii na Google Drive") !== at("Založ zálohy na Google Drive") + 1) {
+    report("the Drive steps do not follow Zapni noční zálohu, Založ before Zapni");
+  }
+  [prepare, enable].filter((step) => !step.manual).forEach((step) => report(`${step.title} is not a manual step`));
+  const where = prepare.where || "";
+  const key = where.indexOf("Create new key");
+  if (key < 0 || key > where.indexOf("Sdílené disky")) report("the robot's key is not made before the shared drive");
+  if (!/iam\.disableServiceAccountKeyCreation/.test(where) || !/skolagaudi-ai/.test(where)) {
+    report("no way out when Google forbids the key (iam.disableServiceAccountKeyCreation, exception for skolagaudi-ai only)");
+  }
+  if (!/Záložní cesta/.test(where)) report("no fallback path (Záložní cesta) when no key can be made at all");
+  // One machine per command: the key goes over from the admin's computer, the settings are made on the server.
+  const local = prepare.command || "";
+  if (!/^scp [^\n]*drive-backup\.json gaudi-ai:/m.test(local) || /^ssh gaudi-ai$/m.test(local)) {
+    report("Založ zálohy na Google Drive does not copy the key with scp, or opens an ssh session inside its command");
+  }
+  const command = enable.command || "";
+  if (/^(ssh|scp) /m.test(command)) report("Zapni kopii na Google Drive mixes commands for the admin's computer into the server's");
+  ["OFFSITE_DRIVE_ID", "OFFSITE_SERVICE_ACCOUNT_FILE"].filter((name) => !command.includes(name))
+    .forEach((name) => report(`the command does not put ${name} into .env`));
+  if (!/scripts\/offsite\.sh upload && scripts\/offsite\.sh list/.test(command)) report("the command does not upload and list the backups on Drive");
+  if (!["scripts/offsite.sh list", "scripts/offsite.sh download", "scripts/restore.sh", "scripts/smoke.sh"].every((part) => text(enable).includes(part))) {
+    report("no trial restore of the newest backup on Google Drive (offsite.sh list, download, restore.sh, smoke.sh)");
+  }
 }
 process.exit(failed ? 1 : 0);
 JS
-  pass "docs/nasazeni.html: the backup stays on the server; the guide warns that restore is untried"
+  pass "docs/nasazeni.html: two Drive steps, one machine each, key first, and a trial restore from Drive"
 }
 
 # Nobody signs up in Chat: the admin comes from .env and staff sign in with Google (an account appears then).
@@ -396,10 +429,10 @@ guide.STEPS.forEach((step, index) => {
     failed = true; console.error(`✗ step ${index + 1} (${step.title}): sends people to sign up, but Chat has no sign-up`);
   }
 });
-// The copy in the password manager is made once .env is complete, after the nightly backup; no Drive key (#8).
+// The copy in the password manager is made once .env is complete, after the Drive step, with the robot's key.
 const saved = guide.STEPS[at("Ulož .env do správce hesel")];
-if (!saved || at("Ulož .env do správce hesel") < at("Zapni noční zálohu") || /drive-backup\.json/.test(JSON.stringify(saved))) {
-  failed = true; console.error("✗ the .env copy in the password manager is made before the nightly backup, or still asks for the Drive key");
+if (!saved || at("Ulož .env do správce hesel") < at("Zapni kopii na Google Drive") || !/drive-backup\.json/.test(JSON.stringify(saved))) {
+  failed = true; console.error("✗ the .env copy in the password manager is made before the Drive step, or lacks the robot's key drive-backup.json");
 }
 // Each provider has its own spending cap, set by the admin, behind the budgets in the Gateway.
 if (!guide.STEPS.some((step) => /Monthly spend cap/.test(text(step)))) {
@@ -489,7 +522,7 @@ main() {
   check_guide_prunes_images_after_smoke
   check_guide_makes_no_admin_key_by_hand
   check_dependabot_watches_images
-  check_guide_backup_stays_on_server
+  check_guide_copies_backup_to_drive
   check_guide_turns_on_monitoring
   check_guide_matches_the_stack
   check_guide_sets_up_google_sign_in

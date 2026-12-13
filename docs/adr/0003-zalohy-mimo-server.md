@@ -1,8 +1,7 @@
 # 0003 — Zálohy mimo server: servisní účet, sdílený disk, šifrování
 
-**Stav:** přijato, 2026-11-12; **odloženo 2026-11-26**: kopie na Google Drive je v průvodci a v cronu vypnutá, dokud se
-neověří proti skutečnému Drive (issue #8). Kód (`scripts/offsite.sh`) zůstává připravený. Riziko: správce Workspace
-nemusí smět vytvořit klíč servisního účtu (politika organizace `iam.disableServiceAccountKeyCreation`).
+**Stav:** přijato, 2026-11-12. Od 2026-11-26 do zapnutí v #8 byla kopie vypnutá, protože ještě neběžela proti
+skutečnému Drive.
 
 ## Kontext
 Noční záloha leží na serveru; když zmizí server, zmizí i ona. Škola má Google Workspace, takže kopie
@@ -20,3 +19,9 @@ jde na školní Google Drive přes rclone. Zálohy obsahují chaty všech zaměs
 - **Bez hesla se ze zálohy na Drive nic neobnoví.** Heslo musí být ve správci hesel spolu s `.env`.
 - Změna hesla znamená nahrát kopie znovu; staré jdou přečíst jen starým heslem.
 - Návrat na osobní účet nebo bez šifrování znamená nové kopie a nový postup pro správce — proto ADR.
+
+## Zvažované alternativy
+- **Vyhrazený účet školy (např. `zalohy@skolagaudi.cz`) přihlášený do rclone přes OAuth.** Obejde se bez klíče
+  servisního účtu, ale přístup visí na hesle a tokenu člověka a vyprší s jejich změnou. Odmítnuto; je to
+  záložní cesta pro případ, že správce Workspace nesmí vytvořit klíč ani s výjimkou z politiky
+  `iam.disableServiceAccountKeyCreation` jen pro projekt `skolagaudi-ai`. Pak vznikne nové ADR, které tohle nahradí.
