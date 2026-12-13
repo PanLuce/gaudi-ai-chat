@@ -11,14 +11,6 @@ set -euo pipefail
 readonly STEP_TITLE="Zabezpeč SSH"
 readonly SERVER_IMAGE="ubuntu:24.04"
 
-guide_step_command() {
-  WANTED_STEP="$1" run_guide_check "docs/nasazeni.html: no step \"$1\" with commands" <<'JS'
-const step = guide.STEPS.find((s) => s.title === process.env.WANTED_STEP);
-if (!step || !step.command) process.exit(1);
-console.log(step.command);
-JS
-}
-
 # What the server has before the step: the user gaudi from the step before it, sshd with host keys and the
 # competing cloud-init setting.
 readonly SERVER_BEFORE_THE_STEP='set -e
