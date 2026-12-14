@@ -493,10 +493,14 @@ else {
   // What the command does to .env and litellm, scripts/check-key-swap.sh shows by running it.
   // The copy of .env in the password manager is the only backup of the keys (Ulož .env do správce hesel), so the
   // new key goes there before the old one is revoked: a lost .env then never holds a dead key.
+  // In the order the page shows them: where, then see. The command proves only that the Gateway is healthy;
+  // that the provider accepts the new key shows the browser check, so the old key is revoked only after it.
   const said = [swap.where, swap.see].join(" ");
   const saved = said.search(/správc\w* hesel/i), revoked = said.search(/zruš|revok|smaž|odvolej|deaktivuj/i);
+  const tried = said.search(/Claude Haiku/);
   if (saved < 0 || !/správc\w* hesel[^\n]{0,120}\.env|\.env[^\n]{0,120}správc\w* hesel/i.test(said)) report(`${SWAP} does not save the new key in the .env entry of the password manager`);
   else if (revoked < 0 || revoked < saved) report(`${SWAP} revokes the old key before the new one is saved in the password manager`);
+  if (tried >= 0 && revoked >= 0 && revoked < tried) report(`${SWAP} revokes the old key before the browser check (Claude Haiku answers, the image button draws) shows the provider takes the new one`);
   if (!/Claude Haiku/.test(swap.see || "") || !/obráz/i.test(swap.see || "") || !/tlačítk/i.test(swap.see || "")) report(`${SWAP}: "see" does not check one Claude Haiku message and one image from the image button`);
 }
 process.exit(failed ? 1 : 0);

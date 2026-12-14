@@ -378,18 +378,22 @@ df -h /`,
 
   { phase: "Údržba", title: "Vyměň klíč poskytovatele", short: "Výměna klíče", manual: true,
     why: "Jako výměna zámku: nový klíč se vloží do .env a Brána se musí vytvořit znovu. Obyčejný restart by nechal v Bráně starý klíč, protože ho čte jen při vzniku kontejneru. Klíč patří jen do .env: nikdy ho nepiš do Chatu ani do Claude Code.",
-    where: "Na serveru jako gaudi, sám (ne přes Claude). Nový klíč nejdřív vytvoř u poskytovatele podle kroku Klíč Anthropic ze školní organizace nebo Založ klíč Gemini ve školním projektu. Příkaz se zeptá, který klíč měníš (ANTHROPIC_API_KEY nebo GEMINI_API_KEY); nový klíč se při vkládání nezobrazí a neuloží se do historie. Příkaz klíč zkontroluje; když něco nesedí, napíše co a nic nezmění. Po úspěchu ulož nový klíč i do záznamu .env ve správci hesel (stejný řádek) a teprve potom starý klíč u poskytovatele zruš.",
+    where: "Na serveru jako gaudi, sám (ne přes Claude). Nový klíč nejdřív vytvoř u poskytovatele podle kroku Klíč Anthropic ze školní organizace nebo Založ klíč Gemini ve školním projektu. Příkaz se zeptá, který klíč měníš (ANTHROPIC_API_KEY nebo GEMINI_API_KEY); nový klíč se při vkládání nezobrazí a neuloží se do historie. Příkaz klíč zkontroluje; když něco nesedí, napíše co a nic nezmění. Až příkaz napíše „Brána znovu běží. Teď ověř nový klíč v prohlížeči.“, ověř klíč v prohlížeči: Claude Haiku odpoví na jednu zprávu a tlačítkem obrázku se nakreslí jablko. Teprve potom ulož nový klíč i do záznamu .env ve správci hesel (stejný řádek) a starý klíč u poskytovatele zruš. Když příkaz napíše, že se Brána nespustila, nebo ověření v prohlížeči neprojde, starý klíč nech platit, oprav příčinu a příkaz spusť znovu.",
     command: `cd ~/gaudi-ai-chat
 read -r -p "Který klíč měníš (ANTHROPIC_API_KEY nebo GEMINI_API_KEY): " KEY_NAME
 read -rs -p "Nový klíč: " NEW_KEY; echo
 case "$KEY_NAME:$NEW_KEY" in
   ANTHROPIC_API_KEY:sk-ant-api?*|GEMINI_API_KEY:AIza?*)
     sed -i "/^$KEY_NAME=/d" .env && printf '%s=%s\\n' "$KEY_NAME" "$NEW_KEY" >> .env
-    docker compose up -d litellm
-    grep -c "^$KEY_NAME=." .env ;;
+    if docker compose up -d --wait litellm; then
+      echo "Brána znovu běží. Teď ověř nový klíč v prohlížeči."
+    else
+      echo "Brána se nespustila. Starý klíč u poskytovatele ještě NERUŠ. Příčinu ukáže docker compose logs litellm."
+      false
+    fi ;;
   *) echo "Nic se nezměnilo: název musí být ANTHROPIC_API_KEY nebo GEMINI_API_KEY a klíč nesmí být prázdný; Anthropic začíná sk-ant-api, Gemini AIza." ;;
 esac`,
-    see: "Příkaz vytvoří litellm znovu a vypíše 1 (klíč je vyplněný, hodnota se neukáže). V prohlížeči na https://ai.skolagaudi.cz: Claude Haiku odpoví na jednu zprávu a tlačítkem obrázku se nakreslí jablko.",
+    see: "Poslední řádek příkazu je „Brána znovu běží. Teď ověř nový klíč v prohlížeči.“, a to jen když se Brána vytvořila znovu a je zdravá (hodnota klíče se neukáže). To ještě nedokazuje, že nový klíč platí. V prohlížeči na https://ai.skolagaudi.cz: Claude Haiku odpoví na jednu zprávu a tlačítkem obrázku se nakreslí jablko.",
     guides: [] },
 ];
 
