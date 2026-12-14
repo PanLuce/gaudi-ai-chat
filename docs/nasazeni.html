@@ -115,19 +115,11 @@ const STEPS = [
   { phase: "Příprava", title: "Co budeš potřebovat", short: "Co budeš potřebovat",
     why: "Jako před vařením: nejdřív si připravíš všechny suroviny, pak už jen postupuješ podle receptu.",
     where: "Na svém počítači a ve správci hesel.",
-    see: "Máš po ruce: školní Google účet, který smí v Google Cloud zakládat projekty, přístup do administrace Gigaserveru (doména skolagaudi.cz), účet na GitHubu s přístupem k repu, klíč Anthropic z workspace openwebui s kreditem a klíč Gemini z placeného projektu.",
+    see: "Máš po ruce: školní Google účet, který smí v Google Cloud zakládat projekty, přístup do administrace Gigaserveru (doména skolagaudi.cz), účet na GitHubu s přístupem k repu, přístup do existujícího školního účtu u Anthropic (organizace s workspace openwebui a s kreditem) a do školního Google Cloudu s platebním účtem (Billing account), ze kterého se platí Gemini. Žádný účet se nezakládá a nikoho nezveš; klíče vytvoříš v kroku Klíč Gemini a Klíč Anthropic.",
     guides: [
       { label: "Anthropic: workspace openwebui a jeho klíče", url: "https://console.anthropic.com/settings/workspaces" },
       { label: "Google AI Studio: klíč pro obrázky", url: "https://aistudio.google.com/apikey" },
       { label: "Gemini API: placená úroveň", url: "https://ai.google.dev/gemini-api/docs/billing" } ] },
-
-  { phase: "Příprava", title: "Nastav stropy u poskytovatelů", short: "Stropy",
-    why: "Brána hlídá 5 $ na člověka a 100 $ na celou školu. Strop přímo u poskytovatele je doporučená pojistka pro případ, že by Brána selhala: víc, než kolik nastavíš, poskytovatel za měsíc nevyúčtuje. Výši určuješ ty podle rozpočtu školy; systém na ni nijak nesahá.",
-    where: "V prohlížeči. Anthropic Console → Settings → Workspaces → openwebui → Limits (doporučení: měsíčně 100 $, stejně jako strop školy v Bráně). Google AI Studio → Spend → Monthly spend cap → Edit spend cap u projektu, ze kterého je klíč Gemini (doporučení: 20 $, obrázek stojí asi 0,045 $). Google útratu sčítá s několikaminutovým zpožděním, strop proto může být o kousek překročen.",
-    see: "U workspace openwebui je měsíční limit a v AI Studio u projektu Monthly spend cap ve výši, kterou jsi zvolil.",
-    guides: [
-      { label: "Anthropic Console: workspaces a jejich limity", url: "https://console.anthropic.com/settings/workspaces" },
-      { label: "Gemini API: billing a spend cap", url: "https://ai.google.dev/gemini-api/docs/billing" } ] },
 
   { phase: "Příprava", title: "Založ přihlášení přes Google", short: "Přihlášení Google", manual: true,
     why: "Jako školní průkaz u vrátnice: kolegové se do Chatu přihlásí svým školním Google účtem a žádné další heslo nepotřebují. Google Chatu řekne jen jméno, e-mail a fotku, nic z Gmailu ani Disku. Typ Internal pustí jen účty školy a Chat navíc jen adresy @skolagaudi.cz. Zabere to asi 15 minut a nic to nestojí.",
@@ -136,6 +128,29 @@ const STEPS = [
     guides: [
       { label: "Google Cloud: OAuth klient pro web", url: "https://support.google.com/cloud/answer/6158849" },
       { label: "Open WebUI: přihlášení přes SSO", url: "https://docs.openwebui.com/features/authentication-access/auth/sso/" } ] },
+
+  { phase: "Příprava", title: "Založ klíč Gemini ve školním projektu", short: "Klíč Gemini", manual: true,
+    why: "Jako účet u stejného obchodu, kam už škola platí: obrázky kreslí Google a platí je školní platební účet, ne něčí soukromá karta. Klíč musí být z projektu skolagaudi-ai: jen u projektu s placenou úrovní jde o skutečný strop útraty a vyšší limity. Nic se nezakládá ani nikoho nezveš: použiješ platební účet, který škola u Google Cloudu už má.",
+    where: "V prohlížeči, přihlášený školním Google účtem. 1) console.cloud.google.com → výběr projektu nahoře → skolagaudi-ai → Billing → Link a billing account: vyber existující školní platební účet (Billing account) a potvrď. 2) aistudio.google.com/apikey → Create API key → vyber projekt skolagaudi-ai (když v seznamu není, nejdřív Import project) → Create. 3) Klíč (začíná AIza) ulož do správce hesel; je to heslo, neposílej ho e-mailem. Do .env ho zapíšeš v kroku Vyplň .env.",
+    see: "V Google AI Studio → API keys je u klíče projekt skolagaudi-ai a úroveň Paid (placená, např. Tier 1), ne Free.",
+    guides: [
+      { label: "Google AI Studio: klíč pro obrázky", url: "https://aistudio.google.com/apikey" },
+      { label: "Gemini API: placená úroveň", url: "https://ai.google.dev/gemini-api/docs/billing" } ] },
+
+  { phase: "Příprava", title: "Klíč Anthropic ze školní organizace", short: "Klíč Anthropic", manual: true,
+    why: "Klíč Chat nepoužívá přímo, jen Brána. Musí být z workspace openwebui školní organizace: klíč mimo workspace Anthropic odmítne a právě workspace nese limit útraty u poskytovatele. Nic se nezakládá ani nikoho nezveš: použiješ organizaci, kterou škola u Anthropic už má.",
+    where: "V prohlížeči. 1) console.anthropic.com → přihlas se do existující školní organizace (Organization; když nabídne víc, vyber školní). 2) Settings → Workspaces → openwebui. 3) V tomto workspace Settings → API keys → Create Key: název třeba chat-server. Klíč začíná sk-ant-api, zobrazí se jen jednou, ulož ho do správce hesel. 4) Kredit školy dobíjíš ručně (Billing → Buy credits). Auto-reload nech vypnutý, ať útrata nikdy nepřeteče přes strop. Do .env klíč zapíšeš v kroku Vyplň .env.",
+    see: "V workspace openwebui je v API keys nový klíč, v Billing je kredit a Auto-reload je vypnutý (off).",
+    guides: [
+      { label: "Anthropic: workspace openwebui a jeho klíče", url: "https://console.anthropic.com/settings/workspaces" } ] },
+
+  { phase: "Příprava", title: "Nastav stropy u poskytovatelů", short: "Stropy",
+    why: "Brána hlídá 5 $ na člověka a 100 $ na celou školu. Strop přímo u poskytovatele je doporučená pojistka pro případ, že by Brána selhala: víc, než kolik nastavíš, poskytovatel za měsíc nevyúčtuje. Výši určuješ ty podle rozpočtu školy; systém na ni nijak nesahá.",
+    where: "V prohlížeči. Anthropic Console → Settings → Workspaces → openwebui → Limits (doporučení: měsíčně 100 $, stejně jako strop školy v Bráně). Google AI Studio → Spend → Monthly spend cap → Edit spend cap u projektu, ze kterého je klíč Gemini (doporučení: 20 $, obrázek stojí asi 0,045 $). Google útratu sčítá s několikaminutovým zpožděním, strop proto může být o kousek překročen.",
+    see: "U workspace openwebui je měsíční limit a v AI Studio u projektu Monthly spend cap ve výši, kterou jsi zvolil.",
+    guides: [
+      { label: "Anthropic Console: workspaces a jejich limity", url: "https://console.anthropic.com/settings/workspaces" },
+      { label: "Gemini API: billing a spend cap", url: "https://ai.google.dev/gemini-api/docs/billing" } ] },
 
   { phase: "Server", title: "Založ účet a projekt u Hetzneru", short: "Účet a projekt",
     why: "Hetzner pronajímá počítače v datacentru v Německu. Účet je jako nájemní smlouva, projekt je složka, kam se server uloží.",
@@ -261,7 +276,7 @@ ls ~/gaudi-ai-chat/scripts ~/gaudi-ai-chat/LICENSE`,
 
   { phase: "Hesla", title: "Vyplň .env", short: "Vyplnění .env", manual: true,
     why: "Soubor .env je trezor s klíči. Nové prostředí dostane nová hesla; ta, která jsou prázdná, vygeneruje bootstrap sám.",
-    where: "Na serveru jako gaudi, sám (ne přes Claude). Příkaz sed zapíše nová hesla a adresu rovnou do souboru, nic nevypíše. Pak se příkaz zeptá na tvůj e-mail a na Client ID a Client secret z kroku Založ přihlášení přes Google; secret se při vkládání nezobrazí a neuloží se do historie. V editoru nano pak vlož za rovnítko jen ANTHROPIC_API_KEY (Anthropic Console → workspace openwebui → API keys) a GEMINI_API_KEY (Google AI Studio → API keys). Ulož Ctrl+O, zavři Ctrl+X. OPENWEBUI_ADMIN_API_KEY nech prázdný.",
+    where: "Na serveru jako gaudi, sám (ne přes Claude). Příkaz sed zapíše nová hesla a adresu rovnou do souboru, nic nevypíše. Pak se příkaz zeptá na tvůj e-mail a na Client ID a Client secret z kroku Založ přihlášení přes Google; secret se při vkládání nezobrazí a neuloží se do historie. V editoru nano pak vlož za rovnítko jen ANTHROPIC_API_KEY (klíč ze školního workspace openwebui, krok Klíč Anthropic ze školní organizace) a GEMINI_API_KEY (klíč z projektu skolagaudi-ai, krok Založ klíč Gemini ve školním projektu). Ulož Ctrl+O, zavři Ctrl+X. OPENWEBUI_ADMIN_API_KEY nech prázdný.",
     command: `cd ~/gaudi-ai-chat
 cp .env.example .env && chmod 600 .env
 sed -i -e "s|^LITELLM_MASTER_KEY=.*|LITELLM_MASTER_KEY=sk-$(openssl rand -hex 24)|" -e "s|^OPEN_TERMINAL_API_KEY=.*|OPEN_TERMINAL_API_KEY=$(openssl rand -hex 24)|" -e "s|^WEBUI_URL=.*|WEBUI_URL=https://ai.skolagaudi.cz|" -e "s|^PUBLIC_BIND_ADDRESS=.*|PUBLIC_BIND_ADDRESS=0.0.0.0|" .env
@@ -360,6 +375,26 @@ df -h /`,
     see: "První výpis řekne „čeká na restart:“ (případně se seznamem balíčků), nebo „restart není potřeba“. Další řádek je poslední noční záloha, pojmenovaná časem UTC (např. backups/20261127T023000Z/): když je starší než 24 h, noční záloha neběží (příčina je v backups/backup.log). Pak záloha, nová verze, samé ✓. Teprve po nich se smažou staré obrazy a df -h / ukáže volné místo ve sloupci Avail. Když je ho méně než 20 GB, příští aktualizace nemusí mít kam stáhnout nové obrazy: docker system df ukáže, co místo zabírá, a disk serveru se dá zvětšit v Hetzner Cloud Console.",
     guides: [
       { label: "Hetzner: zálohy a snímky serveru", url: "https://docs.hetzner.com/cloud/servers/backups-snapshots/overview" } ] },
+
+  { phase: "Údržba", title: "Vyměň klíč poskytovatele", short: "Výměna klíče", manual: true,
+    why: "Jako výměna zámku: nový klíč se vloží do .env a Brána se musí vytvořit znovu. Obyčejný restart by nechal v Bráně starý klíč, protože ho čte jen při vzniku kontejneru. Klíč patří jen do .env: nikdy ho nepiš do Chatu ani do Claude Code.",
+    where: "Na serveru jako gaudi, sám (ne přes Claude). Nový klíč nejdřív vytvoř u poskytovatele podle kroku Klíč Anthropic ze školní organizace nebo Založ klíč Gemini ve školním projektu. Příkaz se zeptá, který klíč měníš (ANTHROPIC_API_KEY nebo GEMINI_API_KEY); nový klíč se při vkládání nezobrazí a neuloží se do historie. Příkaz klíč zkontroluje; když něco nesedí, napíše co a nic nezmění. Až příkaz napíše „Brána znovu běží. Teď ověř nový klíč v prohlížeči.“, ověř klíč v prohlížeči: Claude Haiku odpoví na jednu zprávu a tlačítkem obrázku se nakreslí jablko. Teprve potom ulož nový klíč i do záznamu .env ve správci hesel (stejný řádek) a starý klíč u poskytovatele zruš. Když příkaz napíše, že se Brána nespustila, nebo ověření v prohlížeči neprojde, starý klíč nech platit, oprav příčinu a příkaz spusť znovu.",
+    command: `cd ~/gaudi-ai-chat
+read -r -p "Který klíč měníš (ANTHROPIC_API_KEY nebo GEMINI_API_KEY): " KEY_NAME
+read -rs -p "Nový klíč: " NEW_KEY; echo
+case "$KEY_NAME:$NEW_KEY" in
+  ANTHROPIC_API_KEY:sk-ant-api?*|GEMINI_API_KEY:AIza?*)
+    sed -i "/^$KEY_NAME=/d" .env && printf '%s=%s\\n' "$KEY_NAME" "$NEW_KEY" >> .env
+    if docker compose up -d --wait litellm; then
+      echo "Brána znovu běží. Teď ověř nový klíč v prohlížeči."
+    else
+      echo "Brána se nespustila. Starý klíč u poskytovatele ještě NERUŠ. Příčinu ukáže docker compose logs litellm."
+      false
+    fi ;;
+  *) echo "Nic se nezměnilo: název musí být ANTHROPIC_API_KEY nebo GEMINI_API_KEY a klíč nesmí být prázdný; Anthropic začíná sk-ant-api, Gemini AIza." ;;
+esac`,
+    see: "Poslední řádek příkazu je „Brána znovu běží. Teď ověř nový klíč v prohlížeči.“, a to jen když se Brána vytvořila znovu a je zdravá (hodnota klíče se neukáže). To ještě nedokazuje, že nový klíč platí. V prohlížeči na https://ai.skolagaudi.cz: Claude Haiku odpoví na jednu zprávu a tlačítkem obrázku se nakreslí jablko.",
+    guides: [] },
 ];
 
 // The prompt for Claude Code on the admin's computer: the step itself, plus the rules every step shares.

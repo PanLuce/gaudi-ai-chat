@@ -440,6 +440,74 @@ JS
   pass "docs/nasazeni.html: the Google client is made and put in .env; staff sign in with Google"
 }
 
+# Both provider keys come from the school's own accounts (Google Cloud project skolagaudi-ai on the school's billing
+# account, the school's Anthropic organization with workspace openwebui), before the caps are set on them; a key
+# is swapped on the running server by the person alone, and the Gateway is recreated so it reads the new key.
+check_guide_takes_school_provider_keys() {
+  run_guide_check "docs/nasazeni.html: the provider keys do not come from the school's accounts" <<'JS'
+let failed = false;
+const report = (message) => { failed = true; console.error(`✗ ${message}`); };
+const at = (title) => guide.STEPS.findIndex((step) => step.title === title);
+const text = (step) => [step.why, step.where, step.see, step.command || ""].join(" ");
+const GEMINI = "Založ klíč Gemini ve školním projektu", ANTHROPIC = "Klíč Anthropic ze školní organizace";
+const CAPS = "Nastav stropy u poskytovatelů", SWAP = "Vyměň klíč poskytovatele";
+
+const gemini = guide.STEPS[at(GEMINI)];
+if (!gemini) report(`no step ${GEMINI}`);
+else {
+  if (gemini.phase !== "Příprava") report(`${GEMINI} is not in Příprava`);
+  if (at(GEMINI) < at("Založ přihlášení přes Google")) report(`${GEMINI} does not come after Založ přihlášení přes Google`);
+  if (!/billing/i.test(text(gemini)) || !/skolagaudi-ai/.test(text(gemini))) report(`${GEMINI} does not attach the school's billing account to the project skolagaudi-ai`);
+  if (!/Google AI Studio/.test(text(gemini))) report(`${GEMINI} does not create the key in Google AI Studio`);
+  if (!/\bFree\b/.test(gemini.see || "") || !/Paid|Tier 1|placen/i.test(gemini.see || "")) report(`${GEMINI}: "see" does not require the paid tier instead of Free`);
+}
+
+const anthropic = guide.STEPS[at(ANTHROPIC)];
+if (!anthropic) report(`no step ${ANTHROPIC}`);
+else {
+  const all = text(anthropic);
+  if (anthropic.phase !== "Příprava") report(`${ANTHROPIC} is not in Příprava`);
+  if (!/console\.anthropic\.com/.test(all) || !/organi[zs]a/i.test(all)) report(`${ANTHROPIC} does not use the school's organization in console.anthropic.com`);
+  if (!/openwebui/.test(all) || !/API keys?|Create Key/i.test(all)) report(`${ANTHROPIC} does not create the key in the workspace openwebui`);
+  if (!/kredit|credit/i.test(all)) report(`${ANTHROPIC} does not top up the credit by hand`);
+  if (!/auto[- ]?reload[^.]*(off|vypn)|(off|vypn)[^.]*auto[- ]?reload/i.test(all)) report(`${ANTHROPIC} does not leave auto-reload off`);
+}
+
+const caps = at(CAPS);
+if (caps < 0) report(`no step ${CAPS}`);
+else if (caps < at(GEMINI) || caps < at(ANTHROPIC)) report(`${CAPS} comes before a key exists to cap`);
+
+const env = guide.STEPS[at("Vyplň .env")];
+const near = (all, a, b) => new RegExp(`${a}[^\\n]{0,200}${b}|${b}[^\\n]{0,200}${a}`).test(all);
+if (!env) report("no step Vyplň .env");
+else {
+  if (!near(text(env), "GEMINI_API_KEY", "skolagaudi-ai")) report("Vyplň .env does not say GEMINI_API_KEY comes from the project skolagaudi-ai");
+  if (!near(text(env), "ANTHROPIC_API_KEY", "openwebui")) report("Vyplň .env does not say ANTHROPIC_API_KEY comes from the school's workspace openwebui");
+}
+
+const swap = guide.STEPS[at(SWAP)];
+if (!swap) report(`no step ${SWAP}`);
+else {
+  if (swap.phase !== "Údržba") report(`${SWAP} is not in Údržba`);
+  if (swap.manual !== true) report(`${SWAP} handles a secret but is not manual (the person runs it alone)`);
+  // What the command does to .env and litellm, scripts/check-key-swap.sh shows by running it.
+  // The copy of .env in the password manager is the only backup of the keys (Ulož .env do správce hesel), so the
+  // new key goes there before the old one is revoked: a lost .env then never holds a dead key.
+  // In the order the page shows them: where, then see. The command proves only that the Gateway is healthy;
+  // that the provider accepts the new key shows the browser check, so the old key is revoked only after it.
+  const said = [swap.where, swap.see].join(" ");
+  const saved = said.search(/správc\w* hesel/i), revoked = said.search(/zruš|revok|smaž|odvolej|deaktivuj/i);
+  const tried = said.search(/Claude Haiku/);
+  if (saved < 0 || !/správc\w* hesel[^\n]{0,120}\.env|\.env[^\n]{0,120}správc\w* hesel/i.test(said)) report(`${SWAP} does not save the new key in the .env entry of the password manager`);
+  else if (revoked < 0 || revoked < saved) report(`${SWAP} revokes the old key before the new one is saved in the password manager`);
+  if (tried >= 0 && revoked >= 0 && revoked < tried) report(`${SWAP} revokes the old key before the browser check (Claude Haiku answers, the image button draws) shows the provider takes the new one`);
+  if (!/Claude Haiku/.test(swap.see || "") || !/obráz/i.test(swap.see || "") || !/tlačítk/i.test(swap.see || "")) report(`${SWAP}: "see" does not check one Claude Haiku message and one image from the image button`);
+}
+process.exit(failed ? 1 : 0);
+JS
+  pass "docs/nasazeni.html: both provider keys come from the school's accounts before the caps; a key is swapped by hand and litellm recreated"
+}
+
 # On a new server the old .env holds keys that exist only in the old databases, so bootstrap can run only
 # after the restore has brought them back.
 check_readme_restore_order() {
@@ -493,6 +561,7 @@ main() {
   check_guide_turns_on_monitoring
   check_guide_matches_the_stack
   check_guide_sets_up_google_sign_in
+  check_guide_takes_school_provider_keys
   check_readme_restore_order
   check_no_paid_checks
 }

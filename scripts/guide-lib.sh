@@ -17,3 +17,12 @@ if (!guide.STEPS) { console.error("✗ guide-data defines no STEPS"); process.ex
 run_guide_check() {
   { printf '%s\n' "$GUIDE_LOADER"; cat; } | node - "$REPO_ROOT/docs/nasazeni.html" || fail "$1"
 }
+
+# Prints the command of the guide's step with this title (for the checks that run a step).
+guide_step_command() {
+  WANTED_STEP="$1" run_guide_check "docs/nasazeni.html: no step \"$1\" with commands" <<'JS'
+const step = guide.STEPS.find((s) => s.title === process.env.WANTED_STEP);
+if (!step || !step.command) process.exit(1);
+console.log(step.command);
+JS
+}
