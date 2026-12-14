@@ -4,8 +4,13 @@ LiteLLM calls the failure hook for every rejected request, including budget chec
 authentication. The hook replaces the English message, which can hold the person's e-mail and
 LiteLLM internals, with a Czech sentence and a short code the admin can find in the LiteLLM log.
 The original exception is still logged by LiteLLM unchanged.
+
+A provider that refuses for money ("kredit": credit used up, spend limit or cap reached) must not look like
+a provider that is merely busy ("pretizeno"): the first needs the admin, the second passes by itself.
+A 429 that shows neither (a daily quota, say) gets the neutral "limit".
 """
 
+import re
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -23,14 +28,32 @@ SCHOOL_BUDGET_ENTITY = "key"
 MESSAGES = {
     SCHOOL_BUDGET: "AI chat má tento měsíc vyčerpaný rozpočet celé školy. Dej vědět správci.",
     "pretizeno": "Model je teď přetížený. Zkus to za chvíli znovu.",
+    "kredit": "AI chat má vyčerpaný kredit u poskytovatele. Dej vědět správci.",
+    "limit": "Poskytovatel AI teď požadavky odmítá kvůli limitu. Když to přetrvá, dej vědět správci.",
     "cas": "Odpověď trvala příliš dlouho. Zkus to znovu, případně kratší dotaz.",
     "dlouha-konverzace": "Konverzace je na model moc dlouhá. Začni nový chat.",
     "odmitnuto": "Poskytovatel tento dotaz odmítl zpracovat.",
     "nastaveni": "Chyba v nastavení AI chatu. Dej vědět správci.",
     "jina": "Něco se nepovedlo. Zkus to znovu, a když to nepomůže, dej vědět správci.",
 }
-OVERLOADED_STATUSES = {429, 503, 529}
+OVERLOADED_STATUSES = {503, 529}
+RATE_LIMIT_STATUS = 429
+PAYMENT_REQUIRED_STATUS = 402
 SETTINGS_STATUSES = {401, 403, 404}
+
+# Texts (lower case) with which the providers say they refuse for money. Each with the provider's own wording.
+MONEY_SIGNALS = (
+    "credit balance is too low",  # Anthropic: prepaid credit is used up (a 400, not a 402)
+    "specified workspace api usage limits",  # Anthropic: the spend limit of the workspace (a 400)
+    "specified api usage limits",  # Anthropic: the spend limit of the organization (a 400)
+    "enforced_spend_limit_reached",  # Anthropic: a 429 with a retry-after, but the wait is until next month
+    "contract_spend_limit_reached",  # Anthropic: the same for a contract limit
+    "billing_error",  # Anthropic: error type of a 402
+    "spending cap",  # Gemini: the project's monthly spend cap
+)
+FREE_TIER_WITHOUT_QUOTA = re.compile(r"free_tier.*limit: 0\b|limit: 0\b.*free_tier", re.DOTALL)  # Gemini: no billing yet
+# Gemini names its per-minute quotas "...PerMinute...": a minute later the request goes through.
+PER_MINUTE_SIGNALS = ("perminute", "per minute")
 
 
 def format_usd(amount: float) -> str:
@@ -77,9 +100,46 @@ def status_of(exc: Exception) -> int | None:
     return None
 
 
+def error_text(exc: Exception) -> str:
+    return str(getattr(exc, "message", exc)).lower()
+
+
+def response_headers(exc: Exception) -> dict[str, str]:
+    """LiteLLM keeps the provider's headers in litellm_response_headers, not always on the response."""
+    headers = getattr(exc, "litellm_response_headers", None) or getattr(getattr(exc, "response", None), "headers", None)
+    return {str(name).lower(): value for name, value in (headers or {}).items()}
+
+
+def is_out_of_credit(exc: Exception, status: int | None, text: str) -> bool:
+    """The provider wants money, so trying again later does not help until the admin acts."""
+    return (
+        status == PAYMENT_REQUIRED_STATUS
+        or isinstance(exc, litellm.PaymentRequiredError)
+        or any(signal in text for signal in MONEY_SIGNALS)
+        or bool(FREE_TIER_WITHOUT_QUOTA.search(text))
+    )
+
+
+def is_overloaded(exc: Exception, status: int | None, text: str) -> bool:
+    return isinstance(exc, litellm.ServiceUnavailableError) or status in OVERLOADED_STATUSES or "overloaded" in text
+
+
+def is_rate_limit(exc: Exception, status: int | None) -> bool:
+    return isinstance(exc, litellm.RateLimitError) or status == RATE_LIMIT_STATUS
+
+
+def is_temporary_rate_limit(exc: Exception, text: str) -> bool:
+    """A 429 that says it passes: a retry-after header or a per-minute quota."""
+    return "retry-after" in response_headers(exc) or any(signal in text for signal in PER_MINUTE_SIGNALS)
+
+
 def error_code(exc: Exception) -> str:
-    """Subclasses first: ContextWindowExceeded and ContentPolicyViolation are BadRequestErrors."""
-    text = str(getattr(exc, "message", exc)).lower()
+    """Subclasses first: ContextWindowExceeded and ContentPolicyViolation are BadRequestErrors.
+
+    Money before overloaded: some providers refuse for money with a 429 that looks like a rate limit.
+    Any other 429 says neither, so it gets the neutral "limit".
+    """
+    text = error_text(exc)
     status = status_of(exc)
     if isinstance(exc, litellm.ContextWindowExceededError):
         return "dlouha-konverzace"
@@ -87,9 +147,12 @@ def error_code(exc: Exception) -> str:
         return "odmitnuto"
     if isinstance(exc, litellm.Timeout):
         return "cas"
-    if isinstance(exc, (litellm.RateLimitError, litellm.ServiceUnavailableError)) \
-            or status in OVERLOADED_STATUSES or "overloaded" in text:
+    if is_out_of_credit(exc, status, text):
+        return "kredit"
+    if is_overloaded(exc, status, text):
         return "pretizeno"
+    if is_rate_limit(exc, status):
+        return "pretizeno" if is_temporary_rate_limit(exc, text) else "limit"
     if isinstance(exc, (litellm.AuthenticationError, litellm.PermissionDeniedError, litellm.NotFoundError)) \
             or status in SETTINGS_STATUSES or "invalid model name" in text:
         return "nastaveni"

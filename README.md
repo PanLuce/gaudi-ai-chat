@@ -115,7 +115,9 @@ hlášku neukazuje, viz [Obrázky](#obrázky).
 |---|---|
 | `rozpocet` | člověk vyčerpal osobní rozpočet |
 | `rozpocet-skoly` | došel rozpočet klíče Chatu (celé školy) |
-| `pretizeno` | poskytovatel je přetížený nebo omezuje počet dotazů |
+| `pretizeno` | poskytovatel je přetížený nebo krátce omezuje počet dotazů (za chvíli to projde) |
+| `kredit` | poskytovatel odmítl kvůli penězům: došel kredit, nebo je dosažený limit či strop útraty. Správce dobije kredit nebo zvýší strop u poskytovatele (Anthropic Console → workspace `openwebui`, Google AI Studio → projekt s klíčem Gemini) |
+| `limit` | poskytovatel odmítl dotaz kvůli limitu, který není ani peníze, ani krátký výkyv (např. denní kvóta). Správce zkontroluje kvóty a limity u poskytovatele; když to přetrvá, zvýší je |
 | `cas` | odpověď nepřišla včas |
 | `dlouha-konverzace` | konverzace je na model moc dlouhá |
 | `odmitnuto` | poskytovatel dotaz odmítl (obsah) |
